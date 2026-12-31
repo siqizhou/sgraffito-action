@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RealSense recording overview</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --text: #191919; --text-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --series-1: #257de0; --series-2: #f47230;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --text: #efefef; --text-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --series-1: #338ced; --series-2: #e76624;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 2px; }
+  .sub { color: var(--text-2); margin: 0; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+          padding: 16px; margin-top: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 16px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+  .tile .label { color: var(--text-2); font-size: 12px; }
+  .tile .value { font-size: 24px; font-weight: 600; }
+  .tile .note { color: var(--text-2); font-size: 12px; }
+  .views { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  @media (max-width: 700px) { .views { grid-template-columns: 1fr; } }
+  figure { margin: 0; }
+  figure img { display: block; width: 100%; height: auto; border-radius: 4px; background: var(--grid); }
+  figcaption { color: var(--text-2); font-size: 12px; margin-top: 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .ramp { display: inline-block; width: 120px; height: 10px; border-radius: 5px; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+  .controls { display: flex; gap: 12px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  .controls input[type=range] { flex: 1; min-width: 200px; accent-color: var(--series-1); }
+  button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--axis);
+           border-radius: 6px; padding: 4px 14px; cursor: pointer; min-width: 68px; }
+  button:hover { background: var(--page); }
+  .readout { color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .readout b { color: var(--text); font-weight: 600; }
+  .legend { display: flex; gap: 16px; color: var(--text-2); font-size: 12px; margin-top: 6px; }
+  .key { display: inline-block; width: 14px; height: 2px; border-radius: 1px; vertical-align: middle; margin-right: 6px; }
+  .k1 { background: var(--series-1); } .k2 { background: var(--series-2); }
+  .chart { position: relative; margin-top: 8px; }
+  .chart svg { display: block; width: 100%; cursor: crosshair; outline-offset: 2px; }
+  .chart text { fill: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .grid { stroke: var(--grid); stroke-width: 1; }
+  .axis { stroke: var(--axis); stroke-width: 1; }
+  .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .s1 { stroke: var(--series-1); } .s2 { stroke: var(--series-2); }
+  .d1 { fill: var(--series-1); } .d2 { fill: var(--series-2); }
+  .dot { stroke: var(--surface); stroke-width: 2; }
+  .cross { stroke: var(--axis); stroke-width: 1; }
+  .marker { stroke: var(--text); stroke-width: 1; }
+  .marker-head { fill: var(--text); }
+  .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+         border-radius: 6px; padding: 6px 10px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+         white-space: nowrap; z-index: 2; }
+  .tip .when { color: var(--text-2); }
+  .tip .row b { font-weight: 600; margin-right: 6px; }
+  .tip .row span.name { color: var(--text-2); }
+  details { margin-top: 16px; }
+  summary { cursor: pointer; color: var(--text-2); }
+  table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; font-size: 12px; }
+  th, td { text-align: right; padding: 3px 12px; border-bottom: 1px solid var(--grid); }
+  th { color: var(--text-2); font-weight: 500; }
+  .scroll { max-height: 320px; overflow: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <p class="sub" id="device"></p>
+  <p class="sub" id="streams"></p>
+
+  <div class="tiles" id="tiles"></div>
+
+  <section class="card">
+    <h2>Frame viewer</h2>
+    <p class="sub" id="viewer-sub"></p>
+    <div class="views">
+      <figure>
+        <img id="img-color" alt="Color frame">
+        <figcaption>Color</figcaption>
+      </figure>
+      <figure>
+        <img id="img-depth" alt="Depth frame">
+        <figcaption>Depth
+          <span id="ramp-lo"></span><span class="ramp" id="ramp"></span><span id="ramp-hi"></span>
+          <span><span class="swatch" id="no-depth"></span> no depth</span>
+        </figcaption>
+      </figure>
+    </div>
+    <div class="controls">
+      <button id="play" type="button">Play</button>
+      <input id="slider" type="range" min="0" value="0" step="1" aria-label="Frame">
+      <span class="readout" id="readout"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Dropped frames per second</h2>
+    <p class="sub">Gaps in the camera frame counter, counted in the second where the stream resumed. Click any chart to jump the viewer to that time.</p>
+    <div class="legend"><span><span class="key k1"></span>Color</span><span><span class="key k2"></span>Depth</span></div>
+    <div class="chart" id="chart-drops"></div>
+  </section>
+
+  <section class="card">
+    <h2>Median depth</h2>
+    <p class="sub">Median of the valid depth pixels in each depth frame, in metres.</p>
+    <div class="chart" id="chart-median"></div>
+  </section>
+
+  <section class="card">
+    <h2>Valid depth pixels</h2>
+    <p class="sub">Share of pixels with a depth reading in each depth frame.</p>
+    <div class="chart" id="chart-valid"></div>
+  </section>
+
+  <details class="card">
+    <summary>Per-second data table</summary>
+    <div class="scroll"><table id="table"></table></div>
+  </details>
+</main>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+(function () {
+  'use strict';
+  var D = JSON.parse(document.getElementById('data').textContent);
+  var NS = 'http://www.w3.org/2000/svg';
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, attrs, parent) {
+    var node = document.createElementNS(NS, tag);
+    for (var k in attrs) node.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+  function html(tag, text, parent, cls) {
+    var node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    if (cls) node.className = cls;
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+  var num = function (v) { return v.toLocaleString('en-US'); };
+
+  // ---- header and tiles ----------------------------------------------------
+  var C = D.streams.color, Z = D.streams.depth;
+  document.title = D.file + ' · RealSense recording';
+  $('title').textContent = D.file;
+  $('device').textContent = D.device + ' · recorded ' + D.start;
+  $('streams').textContent = 'Color ' + C.label + ' · Depth ' + Z.label;
+  var dropped = C.dropped + Z.dropped, expected = C.expected + Z.expected;
+  [
+    ['Duration', D.duration.toFixed(1) + ' s', ''],
+    ['Color frames', num(C.frames), num(C.dropped) + ' dropped of ' + num(C.expected)],
+    ['Depth frames', num(Z.frames), num(Z.dropped) + ' dropped of ' + num(Z.expected)],
+    ['Frames dropped', (100 * dropped / expected).toFixed(1) + '%', 'both streams combined'],
+    ['Color + depth pairs', num(D.paired), 'same frame number in both']
+  ].forEach(function (t) {
+    var tile = html('div', null, $('tiles'), 'tile');
+    html('div', t[0], tile, 'label');
+    html('div', t[1], tile, 'value');
+    html('div', t[2], tile, 'note');
+  });
+
+  // ---- charts --------------------------------------------------------------
+  var charts = [];
+  function niceStep(raw) {
+    var p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+  }
+  function makeChart(host, cfg) {
+    // cfg: { x: [], series: [{name, cls, y: []}], fmt: fn, yMax?: number, xLabel: fn }
+    var tip = html('div', null, host, 'tip'); tip.hidden = true;
+    var svg = el('svg', { tabindex: 0, role: 'img', 'aria-label': cfg.label }, host);
+    var H = 190, m = { l: 44, r: 14, t: 14, b: 26 };
+    var W, sx, sy, hover = -1, markerT = 0, overlay = {};
+    var maxY = cfg.yMax || 0;
+    if (!cfg.yMax) cfg.series.forEach(function (s) { s.y.forEach(function (v) { if (v > maxY) maxY = v; }); });
+    var step = niceStep(maxY / 4), top = Math.ceil(maxY / step - 1e-9) * step;
+
+    function draw() {
+      W = host.clientWidth || 800;
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('height', H);
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      sx = function (t) { return m.l + (W - m.l - m.r) * t / D.duration; };
+      sy = function (v) { return H - m.b - (H - m.t - m.b) * v / top; };
+      for (var v = 0; v <= top + 1e-9; v += step) {
+        el('line', { x1: m.l, x2: W - m.r, y1: sy(v), y2: sy(v), 'class': v === 0 ? 'axis' : 'grid' }, svg);
+        var ty = el('text', { x: m.l - 6, y: sy(v) + 4, 'text-anchor': 'end' }, svg);
+        ty.textContent = cfg.fmt(v, true);
+      }
+      var xs = D.duration > 60 ? 10 : D.duration > 20 ? 5 : 1;
+      for (var t = 0; t <= D.duration; t += xs) {
+        var tx = el('text', { x: sx(t), y: H - 8, 'text-anchor': 'middle' }, svg);
+        tx.textContent = t + ' s';
+      }
+      cfg.series.forEach(function (s) {
+        var d = '', pen = false;
+        for (var i = 0; i < cfg.x.length; i++) {
+          if (s.y[i] == null) { pen = false; continue; }
+          d += (pen ? 'L' : 'M') + sx(cfg.x[i]).toFixed(1) + ' ' + sy(s.y[i]).toFixed(1);
+          pen = true;
+        }
+        el('path', { d: d, 'class': 'line ' + s.cls }, svg);
+      });
+      overlay.marker = el('line', { y1: m.t - 4, y2: H - m.b, 'class': 'marker' }, svg);
+      overlay.head = el('path', { 'class': 'marker-head' }, svg);
+      overlay.cross = el('line', { y1: m.t, y2: H - m.b, 'class': 'cross', visibility: 'hidden' }, svg);
+      overlay.dots = cfg.series.map(function (s) {
+        return el('circle', { r: 4, 'class': 'dot ' + s.cls.replace('s', 'd'), visibility: 'hidden' }, svg);
+      });
+      setMarker(markerT);
+      showHover(hover);
+    }
+    function setMarker(t) {
+      markerT = t;
+      if (!overlay.marker) return;
+      var x = sx(t);
+      overlay.marker.setAttribute('x1', x); overlay.marker.setAttribute('x2', x);
+      overlay.head.setAttribute('d', 'M' + (x - 4) + ' ' + (m.t - 8) + 'h8l-4 6z');
+    }
+    function nearest(t) {
+      var lo = 0, hi = cfg.x.length - 1;
+      while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (cfg.x[mid] < t) lo = mid; else hi = mid; }
+      return Math.abs(cfg.x[lo] - t) <= Math.abs(cfg.x[hi] - t) ? lo : hi;
+    }
+    function showHover(i) {
+      hover = i;
+      var on = i >= 0;
+      overlay.cross.setAttribute('visibility', on ? 'visible' : 'hidden');
+      tip.hidden = !on;
+      if (!on) { overlay.dots.forEach(function (d) { d.setAttribute('visibility', 'hidden'); }); return; }
+      var x = sx(cfg.x[i]);
+      overlay.cross.setAttribute('x1', x); overlay.cross.setAttribute('x2', x);
+      tip.textContent = '';
+      html('div', cfg.xLabel(cfg.x[i]), tip, 'when');
+      cfg.series.forEach(function (s, k) {
+        var v = s.y[i], dot = overlay.dots[k];
+        dot.setAttribute('visibility', v == null ? 'hidden' : 'visible');
+        if (v != null) { dot.setAttribute('cx', x); dot.setAttribute('cy', sy(v)); }
+        var row = html('div', null, tip, 'row');
+        html('span', null, row, 'key ' + s.cls.replace('s', 'k'));
+        html('b', v == null ? '–' : cfg.fmt(v), row);
+        html('span', s.name, row, 'name');
+      });
+      var left = x + 12;
+      if (left + tip.offsetWidth > W) left = x - 12 - tip.offsetWidth;
+      tip.style.left = left + 'px'; tip.style.top = m.t + 'px';
+    }
+    function timeAt(evt) {
+      var r = svg.getBoundingClientRect();
+      var t = (evt.clientX - r.left - m.l) / (r.width - m.l - m.r) * D.duration;
+      return Math.max(0, Math.min(D.duration, t));
+    }
+    svg.addEventListener('pointermove', function (e) { showHover(nearest(timeAt(e))); });
+    svg.addEventListener('pointerleave', function () { showHover(-1); });
+    svg.addEventListener('click', function (e) { seekTime(cfg.x[nearest(timeAt(e))]); });
+    svg.addEventListener('focus', function () { if (hover < 0) showHover(nearest(markerT)); });
+    svg.addEventListener('blur', function () { showHover(-1); });
+    svg.addEventListener('keydown', function (e) {
+      var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) { e.preventDefault(); showHover(Math.max(0, Math.min(cfg.x.length - 1, hover + d))); }
+      if (e.key === 'Enter' && hover >= 0) seekTime(cfg.x[hover]);
+    });
+    draw();
+    charts.push({ draw: draw, setMarker: setMarker });
+  }
+
+  var secondsX = C.droppedPerSecond.map(function (_, i) { return i + 0.5; });
+  var count = function (v) { return String(Math.round(v)); };
+  makeChart($('chart-drops'), {
+    label: 'Dropped frames per second for the color and depth streams',
+    x: secondsX,
+    series: [{ name: 'Color', cls: 's1', y: C.droppedPerSecond }, { name: 'Depth', cls: 's2', y: Z.droppedPerSecond }],
+    fmt: count,
+    xLabel: function (t) { return Math.floor(t) + '–' + (Math.floor(t) + 1) + ' s'; }
+  });
+  var atTime = function (t) { return t.toFixed(2) + ' s'; };
+  makeChart($('chart-median'), {
+    label: 'Median depth per frame in metres',
+    x: D.depth.t, series: [{ name: 'Median depth', cls: 's1', y: D.depth.median }],
+    fmt: function (v, tick) { return tick ? v.toFixed(1) + ' m' : v.toFixed(3) + ' m'; }, xLabel: atTime
+  });
+  makeChart($('chart-valid'), {
+    label: 'Share of valid depth pixels per frame',
+    x: D.depth.t, series: [{ name: 'Valid pixels', cls: 's1', y: D.depth.valid }],
+    fmt: function (v, tick) { return tick ? v + '%' : v.toFixed(1) + '%'; }, yMax: 100, xLabel: atTime
+  });
+  var resizeTimer;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () { charts.forEach(function (c) { c.draw(); }); }, 100);
+  });
+
+  // ---- frame viewer --------------------------------------------------------
+  var V = D.viewer, slider = $('slider'), play = $('play'), timer = null;
+  slider.max = V.length - 1;
+  $('viewer-sub').textContent = V.length + ' of ' + num(D.paired) + ' paired frames, evenly spaced through the recording.';
+  $('ramp').style.background = 'linear-gradient(to right,' + D.depth.ramp.join(',') + ')';
+  $('ramp-lo').textContent = D.depth.lo.toFixed(1) + ' m';
+  $('ramp-hi').textContent = '≥ ' + D.depth.hi.toFixed(1) + ' m';
+  $('no-depth').style.background = D.depth.noDepth;
+  function show(i) {
+    var f = V[i];
+    slider.value = i;
+    $('img-color').src = 'data:image/jpeg;base64,' + f.color;
+    $('img-depth').src = 'data:image/jpeg;base64,' + f.depth;
+    var r = $('readout'); r.textContent = '';
+    html('b', f.t.toFixed(2) + ' s', r);
+    r.appendChild(document.createTextNode(' · frame #' + f.n + ' · median depth ' +
+      (f.median == null ? '–' : f.median.toFixed(2) + ' m') + ' · ' + f.valid.toFixed(0) + '% valid'));
+    charts.forEach(function (c) { c.setMarker(f.t); });
+  }
+  function seekTime(t) {
+    var best = 0;
+    for (var i = 1; i < V.length; i++) if (Math.abs(V[i].t - t) < Math.abs(V[best].t - t)) best = i;
+    show(best);
+  }
+  function stop() { clearInterval(timer); timer = null; play.textContent = 'Play'; }
+  play.addEventListener('click', function () {
+    if (timer) return stop();
+    play.textContent = 'Pause';
+    timer = setInterval(function () { show((+slider.value + 1) % V.length); }, 120);
+  });
+  slider.addEventListener('input', function () { stop(); show(+slider.value); });
+  show(0);
+
+  // ---- table view ----------------------------------------------------------
+  var table = $('table'), head = html('tr', null, table);
+  ['Second', 'Color dropped', 'Depth dropped', 'Median depth (m)', 'Valid depth (%)'].forEach(function (h) { html('th', h, head); });
+  var sums = C.droppedPerSecond.map(function () { return { n: 0, median: 0, valid: 0 }; });
+  D.depth.t.forEach(function (t, i) {
+    var b = sums[Math.min(sums.length - 1, Math.floor(t))];
+    if (D.depth.median[i] == null) return;
+    b.n++; b.median += D.depth.median[i]; b.valid += D.depth.valid[i];
+  });
+  sums.forEach(function (b, i) {
+    var row = html('tr', null, table);
+    [i + '–' + (i + 1), C.droppedPerSecond[i], Z.droppedPerSecond[i],
+     b.n ? (b.median / b.n).toFixed(3) : '–', b.n ? (b.valid / b.n).toFixed(1) : '–'
+    ].forEach(function (v) { html('td', String(v), row); });
+  });
+})();
+</script>
+</body>
+</html>
