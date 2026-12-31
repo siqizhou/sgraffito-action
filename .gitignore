@@ -1,5 +1,5 @@
 data/
-docs/
+.DS_Store
 .claude/
 .vscode/
 .env
@@ -9,4 +9,4 @@ docs/
 .env.production.local
 .env.development
 .env.test
-.env.production
+.env.productionthird_party/
