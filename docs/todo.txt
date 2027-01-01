@@ -171,3 +171,9 @@ From the canvas comparison (2027-01-01)
 [] tip point still moves between versions (trial 2: 30.2 -> 28.2 mm); covariance too small
 [] shorten smoother.py (398 lines)
 [] check the "first 20 frames show no hand" assumption on other recordings
+
+12. Make the physics clay model fast and the default (owner decision 2027-01-02; agent brief)
+   - measure on a free GPU; find where the time goes; larger stable steps, coarser cells away from the tip, simulate only
+     around contact, explicit MPM or another solver if faster; state the accuracy given up for each speed-up
+   - fix what makes it untrustworthy: grid convergence, iteration-budget dependence, the "drop clay above 1 mm" rule
+   - target: a full recording in minutes, cached per recording; then move both clay models into the repo, physics default

@@ -15,6 +15,8 @@ can be wiped on reboot; their briefs are in todo.txt, "Investigations handed to 
   Scratch root: /tmp/claude-1000/s/469672022826/scratchpad/
   1 tracker seeding: finished and in the repo (findings.txt).
   10 code clean-up: DONE and committed (0f9095f), see findings 2027-01-01.
+  12 physics clay model fast + default (RUNNING, started 2027-01-02; owner decision: physics is the default).
+    Works from data/agent_results/mpm/ and scratch agent_mpm/ (env there), keeps data/agent_results/mpm_fast/.
   11 canvas comparison as refinement: DONE and committed, see findings 2027-01-01. No agents are running.
     Next candidates: render the tool into the front view to mask the tip (tightens intervals), tip covariance,
     3D simulated replay in the repo with the latest trajectory.

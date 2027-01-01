@@ -536,3 +536,12 @@ what it means. Open tasks are in todo.txt.
   Means:  kept and committed. "Pieces carved on time" replaces pixel mark coverage as the read of missed contacts.
           Remaining misses are in trial2 (on time 0.93; strokes 19, 7, 20) and in the dropped-frame bursts.
   Kept:   data/agent_results/canvas_compare/ (evaluate_before/after/ablations, figures, pipeline_before/).
+
+2027-01-02  Owner decision: the physics clay model is the default
+  The owner rejected my choice of keeping the heightfield carve as default ("This is unacceptable"). Physics
+  preferred was already decided on 2027-01-01 and stands: the physics model is the default clay model, the
+  heightfield carve is the quick preview / fallback behind the same interface.
+  Correction of a misunderstanding I caused: the fast 3D replay shown earlier was the heightfield carve rendered
+  in MuJoCo (no clay physics, under 1 s per recording). The MPM speed (180-200x real time) was first measured by
+  the prototype, on a GPU shared with other jobs, at 0.5 mm cells and 1/960 s steps. Not an acceptable end
+  state: making it fast enough is now a task, not a reason to demote it.
