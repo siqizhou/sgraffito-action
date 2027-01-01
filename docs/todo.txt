@@ -157,3 +157,9 @@ From the code clean-up (2027-01-01)
 [] load_strokes should read trajectory_smoothed.npz
 [] decide: drop align_tip and the per-estimator trajectory files, or keep them as diagnostics (owner's call)
 [] guard the contact-prior update against no frames outside stroke windows
+
+11. Canvas comparison as refinement (agent brief, 2027-01-01)
+   - per frame: canvas front view + occlusion mask from depth; each pixel seen clean / seen marked / not seen
+   - per mark piece: time interval [last seen clean, first seen marked] in seconds
+   - use it in the smoother in place of stroke-detector windows (coverage factor inside the interval, carving prior)
+   - measure interval widths first; one configuration, no tuning; evaluate.py before vs after; no commit
