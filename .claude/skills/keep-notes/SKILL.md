@@ -63,5 +63,7 @@ the owner has agreed to files there, otherwise record the numbers in the notes.
 
 - Write the note before ending the turn, not later. If a long job is started, note it before waiting on it.
 - These files are for the owner to read: plain sentences, numbers with units, no unexplained abbreviations.
-- Do not commit or push them unless the owner asks.
+- Commit the notes with each conclusion and push: the owner asked to "push everything" on 2027-01-02.
+  Code is committed and pushed only after it is verified (clean-code and show-results skills).
+- Related skills: show-results (a conclusion comes with its picture), method-rules, clean-code, brief-agents.
 - Nothing private beyond what the repo already holds: no credentials, no personal details.
