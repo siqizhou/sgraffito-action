@@ -27,12 +27,11 @@ source "$ROOT/third_party/env.sh"
 PYTHONPATH="$ROOT/modules" "$FP_PYTHON" - <<'PY'
 import cv2, gtsam, numpy, PIL, scipy, trimesh
 import foundation_pose_nvidia
-import data_parser, pose.evaluate, pose.replay, pose.run_pose_pipeline, strokes.dataset   # every module of the repo
+import data_parser, pose.evaluate, pose.run_pose_pipeline, strokes.dataset   # every module of the repo
 cv2.aruco.ArucoDetector    # the marker detector needs OpenCV >= 4.7 with the ArUco module
 print(f"numpy {numpy.__version__}, scipy {scipy.__version__}, Pillow {PIL.__version__}, OpenCV {cv2.__version__}, "
       f"trimesh {trimesh.__version__}, gtsam and the FoundationPose library ok")
 PY
-command -v ffmpeg > /dev/null || echo "setup: 'ffmpeg' is not on the PATH; modules/pose/replay.py needs it (the env has one in $(dirname "$FP_PYTHON"))"
 
 cat <<'MSG'
 
@@ -43,6 +42,15 @@ Setup complete. To process a recording:
 
 This writes data/trial1/Recording_1.html and data/trial1/pose/trajectory_*.npz. Then, if wanted:
 
-    $FP_PYTHON modules/pose/replay.py   data/trial1/Recording_1.db3     # video: recording next to the estimate
     $FP_PYTHON modules/pose/evaluate.py data/trial1/Recording_1.db3     # check the smoothed tip against the marks
+
+For the replay video (the recording next to the estimated tool carving simulated clay, rendered through the
+same camera), once:
+
+    third_party/setup_sim.sh        # its own env with MuJoCo, Newton and Warp; SIM_HOME=<folder> chooses where (about 1 GB)
+
+and then:
+
+    source third_party/env_sim.sh
+    $SIM_PYTHON modules/sim/replay.py data/trial1/Recording_1.db3 --clay heightfield    # quick preview (minutes); without --clay: physics (hours)
 MSG

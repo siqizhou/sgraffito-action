@@ -15,7 +15,6 @@
     smoother_graph.py      the smoother's unknowns, factors and solver (GTSAM)
     report.py              stage 8: the pose part of the HTML page
     evaluate.py            the smoother's fixed check against the marks
-    replay.py              video of the recording next to a rendering of the estimate
 
 Stage 6 (strokes) is the package `strokes`.
 """
