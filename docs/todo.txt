@@ -221,3 +221,14 @@ From the fast physics clay (2027-01-01 evening)
    used across areas and saved file fields may not change; cross-area renames come back as proposals.
    Not part of the clean-up (changes results, queued after it): one plate width per tool; render-vs-video as a
    term in the estimator.
+
+18. Rename stroke -> action everywhere (owner, 2027-01-01 late: "change all field, file names to from stroke to action
+   ... this include generated npz files and module names etc")
+   - waits for clean-up round 2 (pose stages and sim agents still edit the same files; their identical-check uses the old names)
+   - scope: modules/strokes/ -> modules/actions/; classes (StrokeResult, Stroke, StrokeConfig, StrokeDepth, StrokeAgreement),
+     functions (detect_strokes, load_strokes, stage_strokes ...), fields (stroke, stroke_id, stroke_map, per_stroke ...),
+     files (strokes.npz -> actions.npz, cache 6_strokes.pkl), the HTML report and its template, docstrings, READMEs,
+     setup.sh, the skills, docs/idea_development/main.tex, status.txt / todo.txt going forward
+   - about 500 places in ~30 files; dated findings.txt entries keep their wording, with one note at the rename
+   - check: values identical to before apart from names (compare with a name map), evaluate.py same numbers;
+     regenerate stage 6 caches (their pickles name the old module) and rename the files in data/trial*/pose/

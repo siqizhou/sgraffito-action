@@ -84,6 +84,7 @@ CODE STATE (branch pose-pipeline; see `git log`: the work below was committed on
   fpose conda env. setup.sh does not install them yet.
 
 NEXT STEPS
+  0. After clean-up round 2 is committed: rename stroke -> action everywhere (owner; todo item 18).
   1. Physics clay: end mounds (chip / fracture rule), groove width against the real core; drop Newton from
      third_party/setup_sim.sh (unused now) and retest the script.
   2. Render-vs-video as a term in the estimator (owner required it; only the measure exists). First make the
