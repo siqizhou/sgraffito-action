@@ -5,6 +5,7 @@
     depth.py       canvas height above the marker plane, cut depth per stroke
     agreement.py   per stroke, how far apart the two tip estimators are
     grooves.py     the centre line of each stroke's groove, from its mark pixels; its pieces and when each was carved
+    carved.py      the canvas a trajectory would carve (render) against the canvas the camera saw (video)
     alignment.py   the tip refitted so its path lies on the marks; distance from the tip to the marks
     dataset.py     one learning sample per stroke, read back from the saved files
 """

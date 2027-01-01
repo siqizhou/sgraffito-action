@@ -48,6 +48,27 @@ class Trajectory:
                 "tilt_deg": self.tilt_deg, "heading_deg": self.heading_deg, "contact": self.contact}
 
 
+def camera_timeline(time_s: np.ndarray, frame_number: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Every frame the camera took, also the ones the recorder dropped. The camera numbers its frames, so a
+    jump in `frame_number` (N,) tells how many are missing; their times lie evenly between the times of the
+    recorded frames on either side. Returns, for all M frames: time (M,), frame number (M,), and whether
+    the frame was recorded (M,) bool, N of them True."""
+    numbers = np.arange(frame_number[0], frame_number[-1] + 1)
+    return np.interp(numbers, frame_number, time_s), numbers, np.isin(numbers, frame_number)
+
+
+def on_timeline(values: np.ndarray, recorded: np.ndarray, fill: float = np.nan) -> np.ndarray:
+    """Per-frame `values` (N, ...) of the recorded frames, put on the camera's timeline (M, ...): `fill` in
+    the dropped frames. For whole numbers (a stroke number per frame), a dropped frame gets the value of the
+    recorded frames before and after it if they agree, else `fill`."""
+    out = np.full((len(recorded),) + values.shape[1:], fill, values.dtype)
+    out[recorded] = values
+    if np.issubdtype(values.dtype, np.integer):
+        before, after = np.cumsum(recorded) - 1, len(values) - np.cumsum(recorded[::-1])[::-1]
+        out = np.where(values[before] == values[np.minimum(after, len(values) - 1)], values[before], out)
+    return out
+
+
 def _rolling_median(values: np.ndarray, valid: np.ndarray, window: int) -> np.ndarray:
     """Median over a centred window of valid samples; NaN where nothing is valid."""
     out = np.full_like(values, np.nan)

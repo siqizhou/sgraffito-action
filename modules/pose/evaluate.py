@@ -14,12 +14,23 @@ every FOLDS-th stroke hidden from it. Per recording it prints:
     pieces carved       the groove centre lines cut into pieces (strokes/grooves.py): share the carving path
                         passes within 2 mm of, at any time, and "on time" = inside the interval in which the
                         canvas shows the piece being carved (strokes/timing.py); then the same held out
+    render vs video     the canvas the trajectory carves against the canvas the camera saw, pixel by pixel
+                        and at the time each pixel was seen (strokes/carved.py). Missed contact: seen marked,
+                        not carved by then. False contact: carved, and seen clean afterwards. Each as an area
+                        (mm2) and as a share of the mark area there: everywhere, in the first 15 mm of each
+                        stroke, and for the strokes carved mostly in recorded ("clear") or mostly in
+                        dropped ("burst") camera frames
+    carving steps       from one carving frame to the next: how far the tip moves sideways (across the mark
+                        under it, mm) and the tip acceleration that takes (m/s2; from three carving frames in
+                        a row): 99th percentile and largest. A tip cannot jump sideways while it is in the clay
     off the marks       share of carving frames more than 3 mm from every mark
     within 2 sigma      share of held-out contact frames whose distance to the marks (beyond half a mark
                         width) is within twice the uncertainty the smoother reports
     tip speed           99th percentile and peak, m/s (a jump in the trajectory shows as a high peak)
     run time            of one smoother fit, seconds (measured while the other fits run beside it)
 
+The smoother estimates every frame the camera took, also those the recorder dropped (no pose measurement
+there). The carving path runs through all of them; frames are counted among the recorded ones only.
 Distances are measured on two sets of stroke-window frames. "fixed": the first estimator's own tip is
 within 3 mm of the surface, which does not depend on the smoother, so results of different smoother
 versions can be compared. "own": the smoother itself says carving. Both are split into frames within
@@ -39,7 +50,9 @@ from scipy.spatial import cKDTree
 sys.path[0] = str(Path(__file__).resolve().parents[1])
 from pose.cache import StageCache  # noqa: E402
 from pose.smoother import Smoothed, smooth  # noqa: E402
-from strokes import mark_distance, mark_points  # noqa: E402
+from pose.trajectory import on_timeline  # noqa: E402
+from strokes import map_mm_per_px, mark_distance, mark_points  # noqa: E402
+from strokes.carved import pixel_mm, plate_directions, render, residual, seen  # noqa: E402
 from strokes.grooves import mark_lines, pieces  # noqa: E402
 
 FOLDS = 3                   # stroke i is hidden in fold i % FOLDS
@@ -47,24 +60,93 @@ NEAR_SURFACE_M = 0.003      # "fixed" contact: the first estimator's tip is this
 GROOVE_HALF_MM = 2.25       # half the mark width: the tip may be anywhere across the groove
 REACH_MM = 2.0              # a mark pixel is covered if the carving path passes this close
 OFF_MM = 3.0                # a carving frame is off the marks if no mark pixel is this close
+START_MM = 15.0             # "the start of a stroke": this much of its mark, from the end that was carved first
 
 
 def load(recording_path: str) -> dict:
-    """What the smoother is given in stage 7 of the pipeline, read back from the pipeline's files."""
+    """What the smoother is given in stage 7 of the pipeline, read back from the pipeline's files, on the
+    camera's timeline (dropped frames included); and what the measures need."""
     pose, cache = Path(recording_path).parent / "pose", StageCache(recording_path)
-    smoothed = np.load(pose / "trajectory_smoothed.npz")
+    smoothed = np.load(pose / "trajectory_smoothed_all.npz")
     names = [key.removeprefix("weight_") for key in smoothed.files if key.startswith("weight_")]    # pipeline order
     tracks = {name: np.load(pose / f"trajectory_{name}.npz") for name in names}
-    times, stroke_id = smoothed["time_s"], smoothed["stroke"]
-    marks = mark_points(cache.load("6_strokes")[0], cache.load("2_canvas"))
-    carved_s = cache.load("6_carving_times").interval_s
+    times, stroke_id, recorded = smoothed["time_s"], smoothed["stroke"], smoothed["observed"]
+    strokes, canvas, carved = cache.load("6_strokes")[0], cache.load("2_canvas"), cache.load("6_carving_times")
+    marks = mark_points(strokes, canvas)
     grooves, groove_sigma = mark_lines(marks)
-    gaps = times[1:][np.diff(times) > 1.5 * np.median(np.diff(times))]               # times after dropped frames
-    return dict(times=times, stroke_id=stroke_id, tip_in_tool=cache.load("4_tool_model").tip,
-                measurements={name: track["T_canvas_tool"] for name, track in tracks.items()},
-                marks=marks, carved_s=carved_s, pieces=pieces(grooves, carved_s, groove_sigma),
+    width_mm = np.sqrt(12) * groove_sigma * 1e3           # of the marks, so of the plate that carved them
+    gaps = times[recorded][1:][np.diff(times[recorded]) > 1.5 * np.median(np.diff(times))]    # times after dropped frames
+    near_surface = np.abs(tracks[names[0]]["tip_smooth_m"][:, 2]) < NEAR_SURFACE_M
+    return dict(times=times, stroke_id=stroke_id, recorded=recorded, tip_in_tool=cache.load("4_tool_model").tip,
+                measurements={name: on_timeline(track["T_canvas_tool"], recorded) for name, track in tracks.items()},
+                marks=marks, carved_s=carved.interval_s, pieces=pieces(grooves, carved.interval_s, groove_sigma),
+                centre_mm=np.concatenate([groove.centre for groove in grooves.values()]) * 1e3,
+                across=np.concatenate([groove.across for groove in grooves.values()]),
                 burst=np.array([np.any(np.abs(gaps - t) < 0.5) for t in times]),
-                fixed=(np.abs(tracks[names[0]]["tip_smooth_m"][:, 2]) < NEAR_SURFACE_M) & (stroke_id > 0))
+                fixed=on_timeline(near_surface, recorded, False) & (stroke_id > 0), width_mm=width_mm,
+                seen=seen(strokes, carved, canvas, width_mm), mm_per_px=map_mm_per_px(canvas, strokes.stroke_map.shape),
+                regions=regions(marks, carved.interval_s, stroke_id, recorded, pixel_mm(strokes, canvas)))
+
+
+def regions(marks, carved_s, stroke_id, recorded, pixels_mm) -> dict[str, np.ndarray]:
+    """The parts of the canvas the render is judged on, each a bool map of the front view. A pixel belongs
+    to the stroke of the mark pixel nearest to it. "first 15 mm": that mark pixel is within START_MM of the
+    end of its mark that was carved first, along the mark. "burst strokes": more than half of the camera
+    frames of the stroke's time window were dropped; "clear strokes": the others."""
+    points, first, burst = [], [], []
+    for index, mark in marks.items():
+        if len(mark) >= 3:
+            along = (mark - mark.mean(0)) @ np.linalg.svd(mark - mark.mean(0), full_matrices=False)[2][0]
+            if np.polyfit(along, carved_s[index][:, 1], 1)[0] < 0:
+                along = -along                             # the mark was carved from its other end
+            points.append(mark)
+            first.append(along - along.min() < START_MM)
+            burst.append(np.full(len(mark), np.mean(~recorded[stroke_id == index]) > 0.5))
+    nearest = cKDTree(np.concatenate(points)).query(pixels_mm)[1]
+    first, burst = np.concatenate(first)[nearest], np.concatenate(burst)[nearest]
+    return {"all": np.ones(first.shape, bool), "first 15 mm": first, "clear strokes": ~burst, "burst strokes": burst}
+
+
+def render_residual(tip: np.ndarray, contact: np.ndarray, T_canvas_tool: np.ndarray, times: np.ndarray,
+                    data: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The render of a trajectory against the video (strokes/carved.py), maps of the front view: when the
+    render carves each pixel, and the two residuals, missed contact and false contact.
+    `tip`: (n, 3) metres; `contact`: (n,) probability; `T_canvas_tool`: (n, 4, 4); `times`: (n,) seconds."""
+    carving = (contact > 0.5) & np.isfinite(tip[:, 0])
+    carved_s = render(tip[:, :2] * 1e3, times, carving, plate_directions(T_canvas_tool, tip, carving),
+                      data["width_mm"], data["seen"][0].shape, data["mm_per_px"])
+    return (carved_s, *residual(carved_s, *data["seen"]))
+
+
+def print_residual(missed: np.ndarray, false: np.ndarray, data: dict) -> None:
+    """Print the two residual maps as areas and as shares of the mark area, per region (`regions`)."""
+    area, marked = np.prod(data["mm_per_px"]), np.isfinite(data["seen"][1])
+    for name, wrong in (("missed", missed), ("false", false)):
+        print(f"  render vs video    {name:6s} " + "  ".join(
+            f"{region} {(wrong & part).sum() * area:.0f} mm2 {(wrong & part).sum() / (marked & part).sum():.3f}"
+            for region, part in data["regions"].items()) + f"  (plate {data['width_mm']:.2f} mm)")
+
+
+def carving_steps(tip: np.ndarray, contact: np.ndarray, times: np.ndarray, burst: np.ndarray, data: dict) -> dict:
+    """Per split ("clear", "burst"; by the frame the step ends in), for every pair of carving frames in a
+    row: the sideways part of the tip's step, mm (across the mark nearest to where the step starts), and,
+    where the frame before is carving too, the tip acceleration over the three frames, m/s2.
+    `tip`: (n, 3) metres; `contact`: (n,) probability; `times`: (n,) seconds; `burst`: (n,) bool."""
+    on = (contact > 0.5) & np.isfinite(tip[:, 0])
+    pair, velocity = on[:-1] & on[1:], np.diff(tip, axis=0) / np.diff(times)[:, None]
+    across = data["across"][cKDTree(data["centre_mm"]).query(np.nan_to_num(tip[:-1, :2]) * 1e3)[1]]
+    sideways = np.abs((np.diff(tip[:, :2], axis=0) * across).sum(1)) * 1e3
+    acceleration = np.linalg.norm(np.diff(velocity, axis=0), axis=1) / ((times[2:] - times[:-2]) / 2)
+    return {name: (sideways[pair & split[1:]], acceleration[pair[:-1] & pair[1:] & split[2:]])
+            for name, split in (("clear", ~burst), ("burst", burst))}
+
+
+def print_steps(steps: dict) -> None:
+    """Print `carving_steps`: per split, the 99th percentile and the largest of each."""
+    for name, (sideways, acceleration) in steps.items():
+        print(f"  carving steps      {name:5s}  sideways p99 {np.percentile(sideways, 99):5.2f}  max {sideways.max():5.2f} mm"
+              f"   acceleration p99 {np.percentile(acceleration, 99):6.1f}  max {acceleration.max():6.1f} m/s2"
+              f"   ({len(sideways)} steps)")
 
 
 def fit(job: tuple[str, int]) -> tuple[Smoothed, float]:
@@ -121,8 +203,11 @@ def evaluate(recording_path: str, pool: Pool) -> None:
     data = load(recording_path)
     stroke_id, marks, burst = data["stroke_id"], data["marks"], data["burst"]
     (full, seconds), *folds = pool.map(fit, [(recording_path, fold) for fold in range(-1, FOLDS)])
+    recorded = data["recorded"]
     print(f"== {recording_path}: tip in tool {np.round(full.tip_in_tool_m * 1e3, 2)} mm, carving in "
-          f"{int((full.contact > 0.5).sum())} frames, {int(np.isnan(full.tip_m[:, 0]).sum())} frames not estimated")
+          f"{int((full.contact > 0.5)[recorded].sum())} frames, {int(np.isnan(full.tip_m[recorded, 0]).sum())} frames "
+          f"not estimated; dropped frames: carving in {int((full.contact > 0.5)[~recorded].sum())} of "
+          f"{int((~recorded).sum())}")
 
     # Held out: every stroke's frames from the fit that did not see that stroke's marks.
     tip, contact, cov = full.tip_m.copy(), full.contact.copy(), full.tip_cov.copy()
@@ -134,7 +219,7 @@ def evaluate(recording_path: str, pool: Pool) -> None:
         held_coverage.update({index: masks for index, masks in per_stroke.items() if index % FOLDS == fold})
         held_pieces.update({index: masks for index, masks in per_piece.items() if index % FOLDS == fold})
     distance = mark_distance(tip, stroke_id, marks)
-    sets = {"fixed": data["fixed"], "own": (contact > 0.5) & (stroke_id > 0)}
+    sets = {"fixed": data["fixed"], "own": (contact > 0.5) & (stroke_id > 0) & recorded}
     splits = {"all": np.ones(len(burst), bool), "clear": ~burst, "burst": burst}
     for set_name, in_set in sets.items():
         for split_name, in_split in splits.items():
@@ -152,6 +237,8 @@ def evaluate(recording_path: str, pool: Pool) -> None:
     held_any, held_on = (np.mean([masks[i].mean() for masks in held_pieces.values()]) for i in (0, 1))
     print(f"  pieces carved      any time {any_time.mean():.3f}  on time {on_time.mean():.3f}   held out, mean "
           f"over strokes: any time {held_any:.3f}  on time {held_on:.3f}  ({len(any_time)} pieces)")
+    print_residual(*render_residual(full.tip_m, full.contact, full.T_canvas_tool, data["times"], data)[1:], data)
+    print_steps(carving_steps(full.tip_m, full.contact, data["times"], burst, data))
     print(f"  off the marks      {off:.4f} of carving frames")
 
     sigma = np.sqrt(np.linalg.eigvalsh(np.nan_to_num(cov, nan=1e6))[:, -1]) * 1e3        # largest axis, mm

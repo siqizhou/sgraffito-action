@@ -62,10 +62,10 @@ def measurement_error(k: int, j: int, Z_inverse: Pose3):
     return error
 
 
-def carving_error(k: int, centre_xy: np.ndarray, groove_sigma: float, groove=None):
+def carving_error(k: int, centre_xy: np.ndarray, end_m: float, groove=None):
     """While carving in frame k: the height of the tip above the (slightly tilted) clay surface and, if the
     stroke's `groove` (strokes/grooves.py) is known, its distance from the centre line: across it, and beyond
-    where it ends. The surface is z = tilt . (xy - centre_xy)."""
+    where it ends (`end_m`: how exactly the end of a mark is known). The surface is z = tilt . (xy - centre_xy)."""
     tree, centre, across, along = (groove or (None,) * 4)[:4]
 
     def error(this, values, H):
@@ -76,9 +76,9 @@ def carving_error(k: int, centre_xy: np.ndarray, groove_sigma: float, groove=Non
         if tree is not None:
             i = tree.query(point[:2])[1]
             ahead = along[i] @ (point[:2] - centre[i])
-            # Within a sigma of the point the next point of the line is nearer, so only what is beyond counts.
+            # Within `end_m` of the point the tip is still on the line, so only what is beyond counts.
             # (min and max rather than np.clip: same value, and this line runs ~100,000 times per fit.)
-            beyond = ahead - min(max(ahead, -groove_sigma), groove_sigma)
+            beyond = ahead - min(max(ahead, -end_m), end_m)
             rows += [[*across[i], 0.0], [*along[i] * (beyond != 0), 0.0]]
             miss += [across[i] @ (point[:2] - centre[i]), beyond]
             d_tilt += [np.zeros(2), np.zeros(2)]

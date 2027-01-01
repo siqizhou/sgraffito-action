@@ -87,4 +87,7 @@ def _centre_line(points: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray
             s, vt = np.linalg.svd(points[members] - centre[i], full_matrices=False)[1:]
             across[i], spread[i] = vt[-1], s[-1] / np.sqrt(len(members))
         radius = np.sqrt(12) * np.median(spread)
+    # Mean shift also pulls the pixels at the two ends of the mark inwards, by about one radius, which would cut
+    # the line short. Only the move across the groove is kept, so the line is as long as the mark.
+    centre = points + across * ((centre - points) * across).sum(1, keepdims=True)
     return centre, across, spread

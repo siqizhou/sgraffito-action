@@ -15,6 +15,11 @@ Outputs, next to the recording:
                                       `contact_probability`, `tip_sigma_m` and `tip_cov` (uncertainty),
                                       `T_canvas_tool`; NaN before the first and after the last pose measurement.
                                       Once: `tip_in_tool_m`, `surface_tilt` (the clay is not exactly z = 0)
+    pose/trajectory_smoothed_all.npz  the same fields for every frame the camera took, also the ones the recorder
+                                      dropped (`observed` False: no image and no pose measurement, estimated
+                                      from the motion and the canvas, with a larger `tip_sigma_m`).
+                                      `frame_index` = row in the per-frame files, -1 for a dropped frame.
+                                      Use this one to drive a simulation: the tool also carved in dropped frames
     pose/strokes.npz                  per stroke: time span, position, cut depth, estimator agreement;
                                       plus front-view maps of the canvas: image before and after,
                                       which stroke each mark belongs to, height above the marker plane
@@ -73,7 +78,7 @@ from pose.report import pose_section  # noqa: E402
 from pose.rgbd import RgbdRecording  # noqa: E402
 from pose.smoother import smooth  # noqa: E402
 from pose.tool_model import ToolModel, build_mesh, calibrate_tip, measure_handle, silhouette  # noqa: E402
-from pose.trajectory import build_trajectory, tip_poses  # noqa: E402
+from pose.trajectory import build_trajectory, camera_timeline, on_timeline, tip_poses  # noqa: E402
 from strokes import (align_tip, carving_times, detect_strokes, estimator_agreement, map_mm_per_px,  # noqa: E402
                      mark_distance, mark_points, measure_depth)
 
@@ -214,7 +219,7 @@ def stage_strokes(recording, canvas, cache):
 
 
 def stage_trajectory(recording, canvas, tool, estimates, strokes, depth, carved, config, out: Path):
-    """Stage 7: writes trajectory_<estimator>.npz, trajectory_smoothed.npz and strokes.npz into `out`.
+    """Stage 7: writes trajectory_<estimator>.npz, trajectory_smoothed[_all].npz and strokes.npz into `out`.
     Returns the trajectory per estimator (`trajectory.Trajectory`) and, with two estimators, how well
     they agree per stroke (`strokes.StrokeAgreement`), else None."""
     print("7 trajectory")
@@ -238,25 +243,35 @@ def stage_trajectory(recording, canvas, tool, estimates, strokes, depth, carved,
               f"{alignment.frames} stroke frames)")
 
     # One estimate from all of it: every estimator's tool pose, smooth motion, and the canvas as it was seen
-    # frame by frame (pose/smoother.py).
-    smoothed = smooth(times, {name: t.T_canvas_tool for name, t in trajectories.items()}, stroke_id, marks,
-                      carved.interval_s, tool.tip)
+    # frame by frame (pose/smoother.py). It is made for every frame the camera took: the ones the recorder
+    # dropped have no pose measurement, but the tool moved and carved in them all the same.
+    all_times, all_numbers, recorded = camera_timeline(times, recording.frame_numbers)
+    all_strokes = on_timeline(stroke_id, recorded, 0)
+    smoothed = smooth(all_times, {name: on_timeline(t.T_canvas_tool, recorded) for name, t in trajectories.items()},
+                      all_strokes, marks, carved.interval_s, tool.tip)
     T_canvas_tip, quaternion = tip_poses(smoothed.T_canvas_tool, smoothed.tip_in_tool_m)
     known = geo.has_pose(smoothed.T_canvas_tool)          # frames between the first and last pose measurement
-    tip_sigma = np.full(n, np.nan)
+    tip_sigma = np.full(len(known), np.nan)
     tip_sigma[known] = np.sqrt(np.linalg.eigvalsh(smoothed.tip_cov[known])[:, -1])      # largest axis, 1 sigma
-    np.savez(out / "trajectory_smoothed.npz", time_s=times, frame_number=recording.frame_numbers,
-             T_canvas_tip=T_canvas_tip, tip_m=smoothed.tip_m, tip_quat_xyzw=quaternion, tip_sigma_m=tip_sigma,
-             tip_cov=smoothed.tip_cov, contact_probability=smoothed.contact, stroke=stroke_id,
-             mark_distance_mm=mark_distance(smoothed.tip_m, stroke_id, marks),
-             T_canvas_tool=smoothed.T_canvas_tool, tip_in_tool_m=smoothed.tip_in_tool_m,
-             tool_length_m=np.linalg.norm(smoothed.tip_in_tool_m),
-             surface_tilt=smoothed.surface_tilt, surface_centre_m=smoothed.surface_centre_m,
-             **{f"weight_{name}": weight for name, weight in smoothed.weights.items()})
+    per_frame = dict(time_s=all_times, frame_number=all_numbers, observed=recorded,
+                     T_canvas_tip=T_canvas_tip, tip_m=smoothed.tip_m, tip_quat_xyzw=quaternion, tip_sigma_m=tip_sigma,
+                     tip_cov=smoothed.tip_cov, contact_probability=smoothed.contact, stroke=all_strokes,
+                     mark_distance_mm=mark_distance(smoothed.tip_m, all_strokes, marks),
+                     T_canvas_tool=smoothed.T_canvas_tool,
+                     **{f"weight_{name}": weight for name, weight in smoothed.weights.items()})
+    once = dict(tip_in_tool_m=smoothed.tip_in_tool_m, tool_length_m=np.linalg.norm(smoothed.tip_in_tool_m),
+                surface_tilt=smoothed.surface_tilt, surface_centre_m=smoothed.surface_centre_m)
+    # Two files with the same fields: one row per recorded frame (row i = frame i of the recording, as every
+    # other file of the pipeline), and one row per camera frame, dropped ones included (`observed` False).
+    np.savez(out / "trajectory_smoothed.npz", **{name: values[recorded] for name, values in per_frame.items()}, **once)
+    np.savez(out / "trajectory_smoothed_all.npz", **per_frame, **once,
+             frame_index=on_timeline(np.arange(n, dtype=float), recorded, -1).astype(int))
     print("  smoothed: " + ", ".join(f"{name} noise {sigma[1] * 1e3:.1f} mm / {np.degrees(sigma[0]):.1f} deg"
                                      for name, sigma in smoothed.noise.items())
           + f"; tip {np.round(smoothed.tip_in_tool_m * 1e3, 1)} mm; carving in "
-          + f"{int((smoothed.contact > 0.5).sum())}/{n} frames -> trajectory_smoothed.npz")
+          + f"{int((smoothed.contact > 0.5)[recorded].sum())}/{n} recorded frames and "
+          + f"{int((smoothed.contact > 0.5)[~recorded].sum())}/{int((~recorded).sum())} dropped ones "
+          + "-> trajectory_smoothed.npz, trajectory_smoothed_all.npz")
 
     # Per stroke: do the estimators agree? (With one estimator there is nothing to compare.)
     tips = [trajectory.tip for trajectory in trajectories.values()]
