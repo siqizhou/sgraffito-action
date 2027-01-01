@@ -47,10 +47,10 @@ This writes data/trial1/Recording_1.html and data/trial1/pose/trajectory_*.npz. 
 For the replay video (the recording next to the estimated tool carving simulated clay, rendered through the
 same camera), once:
 
-    third_party/setup_sim.sh        # its own env with MuJoCo, Newton and Warp; SIM_HOME=<folder> chooses where (about 1 GB)
+    third_party/setup_sim.sh        # its own env with MuJoCo and Warp; SIM_HOME=<folder> chooses where (about 1 GB)
 
 and then:
 
     source third_party/env_sim.sh
-    $SIM_PYTHON modules/sim/replay.py data/trial1/Recording_1.db3 --clay heightfield    # quick preview (minutes); without --clay: physics (hours)
+    $SIM_PYTHON modules/sim/replay.py data/trial1/Recording_1.db3 --clay heightfield    # quick preview; without --clay: physics (a few minutes more)
 MSG

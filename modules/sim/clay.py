@@ -7,7 +7,7 @@
 Canvas frame: x right, y up, z out of the clay, z = 0 the untouched surface; height maps are indexed [y, x].
 Tip frame (modules/pose/trajectory.py): origin at the tip, z along the tool towards the tip.
 
-    PhysicsClay       default: the tool pushes the clay aside (physics_clay.py; slow, needs Newton and a GPU)
+    PhysicsClay       default: the tool pushes the clay aside (physics_clay.py; minutes per recording, needs Warp and a GPU)
     HeightfieldClay   quick preview: whatever the tool sweeps through is removed (this file, numpy only)
 """
 
@@ -84,7 +84,7 @@ def new_clay(kind: str, canvas, margin_m: float, tool: Plate):
     """Untouched clay over the canvas and `margin_m` of board around it; `kind` is "physics" or "heightfield"."""
     shape = (round((canvas.height_m + 2 * margin_m) / CELL_M), round((canvas.width_m + 2 * margin_m) / CELL_M))
     if kind == "physics":
-        from sim.physics_clay import PhysicsClay      # imported here: only this model needs Newton and Warp
+        from sim.physics_clay import PhysicsClay      # imported here: only this model needs Warp and a GPU
         return PhysicsClay((-margin_m, -margin_m), shape, CELL_M, tool)
     return HeightfieldClay((-margin_m, -margin_m), shape, CELL_M, tool)
 
