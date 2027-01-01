@@ -17,6 +17,7 @@ ENV_NAME="${FP_ENV_NAME:-fpose}"
 LIB_REPO="https://github.com/nvidia-isaac/foundation-pose-inference-library"
 LIB_COMMIT="c527b7a522ee9368a26273acd2de078ecdbe96fa"
 LIB_DIR="$THIRD_PARTY/foundation-pose-inference-library"
+LIB_PATCH="$THIRD_PARTY/refine_poses.patch"
 TRT_VERSION="10.13.3.9"
 TRT_URL="https://developer.download.nvidia.com/compute/machine-learning/tensorrt/10.13.3/tars/TensorRT-${TRT_VERSION}.Linux.x86_64-gnu.cuda-12.9.tar.gz"
 TRT_DIR="$THIRD_PARTY/TensorRT-${TRT_VERSION}"
@@ -33,11 +34,19 @@ step_clone() {
   git -C "$LIB_DIR" checkout -q "$LIB_COMMIT"
 }
 
+# Our one change to the library: fp_refine_poses / Estimator.refine_poses, which refines and
+# scores poses we choose (upstream can only refine its own previous pose). Skipped if already applied.
+step_patch() {
+  git -C "$LIB_DIR" apply --reverse --check "$LIB_PATCH" 2>/dev/null && return
+  git -C "$LIB_DIR" apply "$LIB_PATCH"
+}
+
 step_env() {
   [[ -n "$(env_prefix)" ]] && return
   "$CONDA" create -y -n "$ENV_NAME" -c nvidia/label/cuda-12.8.1 -c conda-forge \
     python=3.11 cuda-toolkit "cmake>=3.24" ninja \
     numpy scipy opencv pillow trimesh pyyaml
+  "$(env_prefix)/bin/python" -m pip install gtsam==4.3.0      # the smoother's factor graphs (modules/pose/smoother.py)
 }
 
 step_tensorrt() {
@@ -87,7 +96,7 @@ EOF
 }
 
 steps=("$@")
-[[ ${#steps[@]} -eq 0 ]] && steps=(clone env tensorrt weights build envfile)
+[[ ${#steps[@]} -eq 0 ]] && steps=(clone patch env tensorrt weights build envfile)
 for step in "${steps[@]}"; do
   echo "=== $step ==="
   "step_$step"

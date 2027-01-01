@@ -8,7 +8,13 @@ Outputs, next to the recording:
     <recording>.html                  the one page: recording overview + pose results
     pose/trajectory_<estimator>.npz   tip position and orientation (`T_canvas_tip`, `tip_quat_xyzw`) and
                                       tool pose in the canvas frame, per frame,
-                                      with `stroke` = which stroke is being drawn (0 = none)
+                                      with `stroke` = which stroke is being drawn (0 = none) and
+                                      `mark_distance_mm` = how far the tip is from that stroke's marks
+    pose/trajectory_smoothed.npz      the one to use: every estimator, smooth motion and the canvas combined
+                                      (pose/smoother.py). Per frame: `T_canvas_tip`, `tip_m`, `tip_quat_xyzw`,
+                                      `contact_probability`, `tip_sigma_m` and `tip_cov` (uncertainty),
+                                      `T_canvas_tool`; NaN before the first and after the last pose measurement.
+                                      Once: `tip_in_tool_m`, `surface_tilt` (the clay is not exactly z = 0)
     pose/strokes.npz                  per stroke: time span, position, cut depth, estimator agreement;
                                       plus front-view maps of the canvas: image before and after,
                                       which stroke each mark belongs to, height above the marker plane
@@ -33,7 +39,7 @@ Stages:
     4 tool_model       tip + handle calibration, mesh for FoundationPose
     5 foundation_pose  FoundationPose register + track
     6 strokes          strokes, from the marks appearing on the canvas, and their depth
-    7 trajectory       tip in the canvas frame, for both estimators
+    7 trajectory       tip in the canvas frame, for both estimators, with the tip refitted to the marks
     8 page             the HTML page
 
 Use --skip-foundation-pose to run the marker-only path (no GPU needed).
@@ -50,6 +56,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+from scipy.spatial.transform import Rotation
 
 # Import from modules/ (not from this folder, whose file names could shadow other packages).
 sys.path[0] = str(Path(__file__).resolve().parents[1])
@@ -60,9 +67,11 @@ from pose.config import PipelineConfig  # noqa: E402
 from pose.marker_cube import calibrate_cube  # noqa: E402
 from pose.markers import MarkerDetector  # noqa: E402
 from pose.rgbd import RgbdRecording  # noqa: E402
+from pose.smoother import SmootherConfig, smooth  # noqa: E402
 from pose.tool_model import ToolModel, build_mesh, calibrate_tip, measure_handle, silhouette  # noqa: E402
-from pose.trajectory import build_trajectory  # noqa: E402
+from pose.trajectory import _continuous, build_trajectory, tip_frame  # noqa: E402
 from strokes import detect_strokes, estimator_agreement, measure_depth  # noqa: E402
+from strokes.alignment import align_tip, mark_distance, mark_points  # noqa: E402
 
 
 def cached(path: Path, compute, force: bool = False):
@@ -144,13 +153,13 @@ def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool =
         def fp_stage():
             from pose.foundation_pose import FoundationPoseConfig, FoundationPoseTracker
             shape = recording.frame(0).depth_m.shape
-            # Masks and drift references come from frames where 2+ cube faces agree.
-            trusted = np.nonzero(faces >= 2)[0]
-            masks = {int(i): silhouette(mesh, marker_poses[i], K, shape) for i in trusted}
-            reference = {int(i): marker_poses[i] for i in trusted}
+            # Masks (needed to register) come from frames where 2+ cube faces agree; every
+            # marker pose is offered to the tracker as one of its starting poses.
+            masks = {int(i): silhouette(mesh, marker_poses[i], K, shape) for i in np.nonzero(faces >= 2)[0]}
+            starts = {int(i): marker_poses[i] for i in np.nonzero(faces >= 1)[0]}
             tracker = FoundationPoseTracker(mesh_path, (shape[1], shape[0]), FoundationPoseConfig())
             try:
-                return tracker.run(recording.frames(), masks, reference, n,
+                return tracker.run(recording.frames(), masks, n, starts,
                                    progress=lambda i: print(f"  frame {i}/{n}", end="\r") if i % 100 == 0 else None)
             finally:
                 tracker.close()
@@ -161,6 +170,9 @@ def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool =
               f"{int(fp_result.registered.sum())} registrations at "
               f"{fp_result.seconds_per_registration:.1f} s each, "
               f"{fp_result.seconds_per_frame * 1e3:.1f} ms per tracked frame")
+        from pose.foundation_pose import STARTS
+        print("  pose kept from: " + ", ".join(f"{name} {int((fp_result.start == k).sum())}"
+                                               for k, name in enumerate(STARTS)))
 
     print("6 strokes")
 
@@ -175,13 +187,45 @@ def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool =
           f"{np.nanmedian(depth.cut_mm):.1f} mm median (sensor noise {depth.cut_noise_mm:.1f} mm)")
 
     print("7 trajectory")
-    trajectories = {name: build_trajectory(name, poses, canvas.T_canvas_cam, tool.tip, recording.times_s,
-                                           recording.frame_numbers, config.tool.contact_band_m)
-                    for name, poses in estimates.items()}
-    for name, trajectory in trajectories.items():
-        np.savez(out / f"trajectory_{name}.npz", **trajectory.as_arrays(), stroke=strokes.stroke_id)
+    trajectories, marks = {}, mark_points(strokes, canvas)
+    for name, poses in estimates.items():
+        # The tip of stage 4 only knows that the tip touches the surface. The marks say
+        # where along the surface it was, so the tip is refitted to them, per estimator.
+        rough = build_trajectory(name, poses, canvas.T_canvas_cam, tool.tip, recording.times_s,
+                                 recording.frame_numbers, config.tool.contact_band_m)
+        alignment = align_tip(rough.T_canvas_tool, strokes.stroke_id, strokes, canvas, tool.tip)
+        trajectory = trajectories[name] = build_trajectory(
+            name, poses, canvas.T_canvas_cam, alignment.tip, recording.times_s, recording.frame_numbers,
+            config.tool.contact_band_m)
+        np.savez(out / f"trajectory_{name}.npz", **trajectory.as_arrays(), stroke=strokes.stroke_id,
+                 mark_distance_mm=mark_distance(trajectory.tip, strokes.stroke_id, marks),
+                 tip_in_tool_m=alignment.tip, tip_shift_mm=alignment.shift_mm)
         print(f"  {name}: tip in {int(trajectory.valid.sum())}/{n} frames, "
               f"{int(trajectory.contact.sum())} in contact -> trajectory_{name}.npz")
+        print(f"    tip refitted to the marks: moved {np.round(alignment.shift_mm, 1)} mm in the tool frame, "
+              f"path to marks {alignment.before_mm:.1f} -> {alignment.after_mm:.1f} mm (median, "
+              f"{alignment.frames} stroke frames)")
+
+    # One estimate from all of it: every estimator's tool pose, smooth motion, and the canvas (pose/smoother.py).
+    smoothed = smooth(recording.times_s, {name: t.T_canvas_tool for name, t in trajectories.items()},
+                      strokes.stroke_id, marks, SmootherConfig(tip_in_tool_m=tool.tip))
+    T_canvas_tip = smoothed.T_canvas_tool @ tip_frame(smoothed.tip_in_tool_m)
+    known = np.isfinite(smoothed.tip_m[:, 0])            # frames between the first and last pose measurement
+    quaternion, tip_sigma = np.full((n, 4), np.nan), np.full(n, np.nan)
+    quaternion[known] = _continuous(Rotation.from_matrix(T_canvas_tip[known, :3, :3]).as_quat())
+    tip_sigma[known] = np.sqrt(np.linalg.eigvalsh(smoothed.tip_cov[known])[:, -1])      # largest axis, 1 sigma
+    np.savez(out / "trajectory_smoothed.npz", time_s=recording.times_s, frame_number=recording.frame_numbers,
+             T_canvas_tip=T_canvas_tip, tip_m=smoothed.tip_m, tip_quat_xyzw=quaternion, tip_sigma_m=tip_sigma,
+             tip_cov=smoothed.tip_cov, contact_probability=smoothed.contact, stroke=strokes.stroke_id,
+             mark_distance_mm=mark_distance(smoothed.tip_m, strokes.stroke_id, marks),
+             T_canvas_tool=smoothed.T_canvas_tool, tip_in_tool_m=smoothed.tip_in_tool_m,
+             tool_length_m=np.linalg.norm(smoothed.tip_in_tool_m),
+             surface_tilt=smoothed.params["surface_tilt"], surface_centre_m=smoothed.params["surface_centre_m"],
+             **{f"weight_{name}": weight for name, weight in smoothed.weights.items()})
+    print("  smoothed: " + ", ".join(f"{name} noise {sigma[1] * 1e3:.1f} mm / {np.degrees(sigma[0]):.1f} deg"
+                                     for name, sigma in smoothed.params["sigma"].items())
+          + f"; tip {np.round(smoothed.tip_in_tool_m * 1e3, 1)} mm; carving in "
+          + f"{int((smoothed.contact > 0.5).sum())}/{n} frames -> trajectory_smoothed.npz")
 
     # Per stroke: do the estimators agree? (With one estimator there is nothing to compare.)
     tips = [trajectory.tip for trajectory in trajectories.values()]

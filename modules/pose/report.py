@@ -57,7 +57,7 @@ def _draw_frame(frame, canvas, tool, trajectories, estimates, trail: int = 40) -
         cube_px = _px(geo.project(geo.transform(T_cam_tool[i], corners), K))
         for a, b in edges:
             cv2.line(image, tuple(cube_px[a]), tuple(cube_px[b]), color, 1, cv2.LINE_AA)
-        tip_px = _px(geo.project(geo.transform(T_cam_tool[i], tool.tip), K))
+        tip_px = _px(geo.project(geo.transform(canvas.T_cam_canvas, trajectory.tip[i]), K))
         cv2.line(image, tuple(_px(geo.project(T_cam_tool[i][:3, 3], K))), tuple(tip_px), color, 1, cv2.LINE_AA)
         cv2.circle(image, tuple(tip_px), 7, color, 2, cv2.LINE_AA)
     return image

@@ -1,0 +1,251 @@
+diff --git a/include/foundation_pose_nvidia/c_api.h b/include/foundation_pose_nvidia/c_api.h
+index 30ee316..0bc0603 100644
+--- a/include/foundation_pose_nvidia/c_api.h
++++ b/include/foundation_pose_nvidia/c_api.h
+@@ -373,6 +373,36 @@ FP_API int fp_track_frame(fp_handle_t* handle,
+                           char* error_buffer,
+                           size_t error_buffer_size);
+ 
++/**
++ * @brief Refine caller-supplied poses on one RGB-D frame and optionally score them.
++ *
++ * Unlike ::fp_track_frame, the starting poses are chosen by the caller, several
++ * can be tried at once, and ScoreNet can rank the results. The estimator's own
++ * tracking state is not changed.
++ *
++ * @param[in]  handle             Estimator handle.
++ * @param[in]  image              RGB-D frame with intrinsics (`mask_u8` may be `NULL`).
++ * @param[in]  poses_in           `n` row-major 4x4 starting poses (object -> camera).
++ * @param[in]  n                  Number of poses, at most `config.n_hypotheses`.
++ * @param[in]  n_refine           RefineNet iterations, or `-1` to use `config.n_track_iters`; `0` only scores.
++ * @param[in]  do_score           Non-zero to run ScoreNet on the refined poses.
++ * @param[out] poses_out          `n` refined poses, same layout as @p poses_in.
++ * @param[out] scores_out         `n` scores (higher is better, comparable within one call); `1` if not scored.
++ * @param[out] error_buffer       Optional failure message buffer; may be `NULL`.
++ * @param[in]  error_buffer_size  Size of @p error_buffer in bytes.
++ * @return `0` on success, non-zero on failure.
++ */
++FP_API int fp_refine_poses(fp_handle_t* handle,
++                           const fp_image_view_t* image,
++                           const float* poses_in,
++                           int n,
++                           int n_refine,
++                           int do_score,
++                           float* poses_out,
++                           float* scores_out,
++                           char* error_buffer,
++                           size_t error_buffer_size);
++
+ /**
+  * @defgroup fp_group Multi-object estimator group
+  *
+diff --git a/include/foundation_pose_nvidia/foundation_pose.hpp b/include/foundation_pose_nvidia/foundation_pose.hpp
+index 27ff62f..baf9722 100644
+--- a/include/foundation_pose_nvidia/foundation_pose.hpp
++++ b/include/foundation_pose_nvidia/foundation_pose.hpp
+@@ -62,6 +62,23 @@ class FoundationPose {
+                           CameraIntrinsics intrinsics,
+                           int n_refine = -1);
+ 
++  // Refine caller-supplied poses on one frame and, optionally, score them.
++  // poses_in / poses_out: n row-major 4x4 poses (object -> camera), the same
++  // convention as PoseEstimate::pose. scores_out: n ScoreNet outputs (higher is
++  // better; they compare the poses of one call with each other), or 1 when
++  // do_score is false. Does not touch the pose that trackFrame continues from.
++  void refinePoses(const std::uint8_t* rgb_u8,
++                   const float* depth_m,
++                   int width,
++                   int height,
++                   CameraIntrinsics intrinsics,
++                   const float* poses_in,
++                   int n,
++                   int n_refine,
++                   bool do_score,
++                   float* poses_out,
++                   float* scores_out);
++
+   const PreprocessedMesh& mesh() const { return mesh_; }
+   const Config& config() const { return config_; }
+ 
+diff --git a/python/src/foundation_pose_nvidia/bindings/_library.py b/python/src/foundation_pose_nvidia/bindings/_library.py
+index b4cc59b..e3ec594 100644
+--- a/python/src/foundation_pose_nvidia/bindings/_library.py
++++ b/python/src/foundation_pose_nvidia/bindings/_library.py
+@@ -128,6 +128,19 @@ class FPLibrary:
+             C.c_size_t,
+         ]
+         lib.fp_track_frame.restype = C.c_int
++        lib.fp_refine_poses.argtypes = [
++            C.c_void_p,
++            C.POINTER(ImageView),
++            C.POINTER(C.c_float),
++            C.c_int,
++            C.c_int,
++            C.c_int,
++            C.POINTER(C.c_float),
++            C.POINTER(C.c_float),
++            C.c_char_p,
++            C.c_size_t,
++        ]
++        lib.fp_refine_poses.restype = C.c_int
+         lib.fp_synchronize_device.argtypes = [C.c_char_p, C.c_size_t]
+         lib.fp_synchronize_device.restype = C.c_int
+         lib.fp_build_info.argtypes = []
+diff --git a/python/src/foundation_pose_nvidia/core/estimator.py b/python/src/foundation_pose_nvidia/core/estimator.py
+index a2f49af..e0788ef 100644
+--- a/python/src/foundation_pose_nvidia/core/estimator.py
++++ b/python/src/foundation_pose_nvidia/core/estimator.py
+@@ -150,6 +150,45 @@ class Estimator:
+             view = RgbdFrame(rgb, depth_m, k).to_image_view(with_mask=False)
+         return self._track_view(view, n_refine)
+ 
++    def refine_poses(
++        self,
++        frame: RgbdFrame,
++        poses: np.ndarray,
++        *,
++        n_refine: int = -1,
++        score: bool = True,
++    ) -> tuple[np.ndarray, np.ndarray, float]:
++        """Refine the given starting poses on `frame` and score them against each other.
++
++        `poses`: (n, 4, 4) object -> camera. Returns the refined poses (n, 4, 4),
++        their scores (n,), higher is better, and the elapsed seconds. Unlike
++        `track`, this neither reads nor changes the estimator's own previous pose.
++        """
++        view = frame.to_image_view(with_mask=False)
++        start_poses = np.ascontiguousarray(poses, dtype=np.float32).reshape(-1, 16)
++        refined, scores = np.empty_like(start_poses), np.empty(len(start_poses), np.float32)
++        as_floats = lambda array: array.ctypes.data_as(C.POINTER(C.c_float))
++        err = C.create_string_buffer(4096)
++        self.library.synchronize()
++        start = time.perf_counter()
++        status = self.lib.fp_refine_poses(
++            self.handle,
++            C.byref(view),
++            as_floats(start_poses),
++            len(start_poses),
++            n_refine,
++            int(score),
++            as_floats(refined),
++            as_floats(scores),
++            err,
++            len(err),
++        )
++        self.library.synchronize()
++        elapsed = time.perf_counter() - start
++        if status != 0:
++            raise FoundationPoseError(err.value.decode("utf-8"))
++        return refined.reshape(-1, 4, 4).astype(np.float64), scores.astype(np.float64), elapsed
++
+     def register_arrays(
+         self,
+         rgb: np.ndarray,
+diff --git a/src/c_api.cpp b/src/c_api.cpp
+index 5e77696..e435a3f 100644
+--- a/src/c_api.cpp
++++ b/src/c_api.cpp
+@@ -399,6 +399,31 @@ int fp_track_frame(fp_handle_t* handle,
+   }
+ }
+ 
++int fp_refine_poses(fp_handle_t* handle,
++                    const fp_image_view_t* image,
++                    const float* poses_in,
++                    int n,
++                    int n_refine,
++                    int do_score,
++                    float* poses_out,
++                    float* scores_out,
++                    char* error_buffer,
++                    size_t error_buffer_size) {
++  try {
++    if (handle == nullptr || handle->estimator == nullptr || image == nullptr) {
++      throw FoundationPoseError("Invalid handle or image");
++    }
++    handle->estimator->refinePoses(image->rgb_u8, image->depth_m, image->width, image->height,
++                                   makeIntrinsics(*image), poses_in, n, n_refine, do_score != 0,
++                                   poses_out, scores_out);
++    writeError(error_buffer, error_buffer_size, "");
++    return 0;
++  } catch (const std::exception& e) {
++    writeError(error_buffer, error_buffer_size, e.what());
++    return 1;
++  }
++}
++
+ fp_group_t* fp_group_create(const fp_create_options_t* objects,
+                             size_t object_count,
+                             const fp_config_t* config,
+diff --git a/src/foundation_pose.cpp b/src/foundation_pose.cpp
+index 57f7f8e..f871a87 100644
+--- a/src/foundation_pose.cpp
++++ b/src/foundation_pose.cpp
+@@ -409,6 +409,67 @@ PoseEstimate FoundationPose::trackFrame(const std::uint8_t* rgb_u8,
+   return readBestResult();
+ }
+ 
++void FoundationPose::refinePoses(const std::uint8_t* rgb_u8,
++                                 const float* depth_m,
++                                 int width,
++                                 int height,
++                                 CameraIntrinsics intrinsics,
++                                 const float* poses_in,
++                                 int n,
++                                 int n_refine,
++                                 bool do_score,
++                                 float* poses_out,
++                                 float* scores_out) {
++  validateFrame(rgb_u8, depth_m, nullptr, width, height, false);
++  intrinsics = validateIntrinsics(intrinsics);
++  if (poses_in == nullptr || poses_out == nullptr || scores_out == nullptr || n <= 0 ||
++      n > max_hypotheses_) {
++    throw FoundationPoseError("refinePoses needs 1.." + std::to_string(max_hypotheses_) +
++                              " poses and output buffers");
++  }
++  const int refine_iters = n_refine >= 0 ? n_refine : config_.n_track_iters;
++  uploadFrameToDevice(rgb_u8, depth_m, nullptr, width, height, *workspace_, stream_->get());
++  runDepthPreprocess(*workspace_, width, height, config_, stream_->get());
++  runDepthToXyz(*workspace_, width, height, intrinsics, config_, stream_->get());
++
++  // The pipeline works on poses of the centred mesh: shift by +R*center going in
++  // and by -R*center coming out (as selectBestPoseKernel does for the results).
++  const float center[3] = {mesh_.center.x, mesh_.center.y, mesh_.center.z};
++  const auto shift = [&center](float* pose, float sign) {
++    for (int r = 0; r < 3; ++r) {
++      pose[r * 4 + 3] += sign * (pose[r * 4 + 0] * center[0] + pose[r * 4 + 1] * center[1] +
++                                 pose[r * 4 + 2] * center[2]);
++    }
++  };
++  std::vector<float> host(poses_in, poses_in + static_cast<std::size_t>(n) * 16);
++  for (int i = 0; i < n; ++i) {
++    shift(host.data() + i * 16, 1.0f);
++  }
++  float* poses = workspace_->poses.as<float>();
++  checkCuda(cudaMemcpy(poses, host.data(), host.size() * sizeof(float), cudaMemcpyHostToDevice),
++            "cudaMemcpy poses to refine");
++  runRefinementLoop(poses, refine_iters, n, width, height, intrinsics);
++  if (do_score) {
++    prepareNetworkInputs(poses, n, width, height, intrinsics, 0.1f);
++    inference_->enqueueScore(workspace_->network_rendered.as<float>(),
++                             workspace_->network_observed.as<float>(),
++                             workspace_->scores.as<float>(), n, stream_->get());
++  }
++  stream_->synchronize();
++  std::fill(scores_out, scores_out + n, 1.0f);
++  if (do_score) {
++    checkCuda(cudaMemcpy(scores_out, workspace_->scores.data(), n * sizeof(float),
++                         cudaMemcpyDeviceToHost),
++              "cudaMemcpy scores");
++  }
++  checkCuda(cudaMemcpy(host.data(), poses, host.size() * sizeof(float), cudaMemcpyDeviceToHost),
++            "cudaMemcpy refined poses");
++  for (int i = 0; i < n; ++i) {
++    shift(host.data() + i * 16, -1.0f);
++  }
++  std::copy(host.begin(), host.end(), poses_out);
++}
++
+ void FoundationPose::validateFrame(const std::uint8_t* rgb_u8,
+                                    const float* depth_m,
+                                    const std::uint8_t* mask_u8,

@@ -12,7 +12,8 @@ A sample holds:
 
     what the canvas looked like     canvas_before_rgb, canvas_after_rgb, mark (this stroke's pixels)
     what the tool did, per frame    time_s, tip_m, tip_smooth_m, T_canvas_tip, tip_quat_xyzw, T_canvas_tool,
-                                    tilt_deg, heading_deg, contact, valid
+                                    tilt_deg, heading_deg, contact, valid, mark_distance_mm
+                                    (mark_distance_mm: tip to this stroke's marks along the canvas; small = well aligned)
                                     (T_canvas_tip / tip_quat_xyzw: the tip's orientation, see pose/trajectory.py)
     summary                         index, start_s, end_s, centre_mm, extent_mm, cut_depth_mm, groove_height_mm,
                                     surface_height_mm, tip_distance_mm, tip_distance_max_mm, estimators_disagree
@@ -26,7 +27,7 @@ import cv2
 import numpy as np
 
 PER_FRAME = ("time_s", "frame_number", "valid", "T_canvas_tool", "T_canvas_tip", "tip_quat_xyzw", "tip_m", "tip_smooth_m",
-             "tilt_deg", "heading_deg", "contact")
+             "tilt_deg", "heading_deg", "contact", "mark_distance_mm")
 PER_STROKE = ("index", "start_frame", "end_frame", "start_s", "end_s", "centre_mm", "extent_mm", "cut_depth_mm",
               "groove_height_mm", "surface_height_mm", "tip_distance_mm", "tip_distance_max_mm", "estimators_disagree")
 

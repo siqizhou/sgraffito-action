@@ -3,6 +3,7 @@
     marks.py       front view of the canvas, mark pixels, when each appeared, strokes
     depth.py       canvas height above the marker plane, cut depth per stroke
     agreement.py   per stroke, how far apart the two tip estimators are
+    alignment.py   the tip refitted so its path lies on the marks; distance from the path to the marks
     dataset.py     one learning sample per stroke, read back from the saved files
 """
 
