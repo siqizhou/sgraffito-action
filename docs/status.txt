@@ -1,7 +1,7 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-01 21:35 (machine clock)
+Last updated: 2027-01-01 21:50 (machine clock)
 
 GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator, working without the
@@ -16,17 +16,11 @@ died about 19:45; they die with the session; the continuation briefs are in todo
   2027-01-01); the order of the entries is right, the day label is one ahead.
   Scratch root now: /tmp/claude-1000/s/590811535916/scratchpad/ (old one, still readable until a reboot:
   /tmp/claude-1000/s/469672022826/scratchpad/)
-  13 estimate through frame gaps + missing tops of marks + trial2 sideways jumps + render-vs-video measure.
-    Edits modules/pose/{smoother,evaluate,trajectory,run_pose_pipeline}.py and modules/strokes/; no commit.
-    Keeps data/agent_results/gaps/. Partial state when the first agent died: states at dropped frames and the
-    render-vs-video measure are in the tree; trial1 first-20% mark coverage 0.797 -> 0.876, burst held-out
-    median 1.59 -> 1.29 mm, but pieces on time 0.983 -> 0.961 and false-contact area 0.19 (0.40 in the first
-    15 mm) - not checked, not a conclusion. When it reports: rerun evaluate.py, look at its figures, findings, commit.
-  14 simulated replay into the repo: REPORTED 2027-01-01 21:30, checked by eye, findings written, shown
-    (https://claude.ai/artifact/X23N2oSJuNSvimS2F2RWMB). NOT committed: modules/sim/replay.py reads
-    pose/trajectory_smoothed_all.npz, written only by agent 13's uncommitted pipeline. Commit modules/sim/,
-    the deletion of modules/pose/replay.py, setup.sh, third_party/setup_sim.sh, .gitignore together with 13.
-    Its findings on stray grooves in dropped frames and the trial2 shift along the lines were sent to 13.
+  13 estimate through the dropped frames, tops, sideways jumps: DONE, checked (evaluate.py rerun, identical),
+    shown (https://claude.ai/artifact/3xPQkiUwQqN6ctHZ1BmuUQ), committed and pushed. See findings, last two entries.
+    NOT done from the owner's list: the pixel render as a term inside the estimator (it is the measure only).
+  14 simulated replay in the repo (modules/sim/): DONE, shown (https://claude.ai/artifact/X23N2oSJuNSvimS2F2RWMB),
+    rerun on the new trajectory, committed and pushed. modules/pose/replay.py is gone.
   12 physics clay model fast + trustworthy (owner: physics is the default). Writes only data/agent_results/mpm_fast/;
     deliverable data/agent_results/mpm_fast/physics_clay.py, to be dropped into modules/sim/ by me after 14 lands.
     Partial: 446 s per metre of groove at 0.5 mm cells (16 mm test); depth changes ~30% with replay speed (unexplained).
@@ -82,26 +76,22 @@ CODE STATE (branch pose-pipeline; see `git log`: the work below was committed on
   fpose conda env. setup.sh does not install them yet.
 
 NEXT STEPS
-  1. Collect the agents' results as they arrive; write each to findings.txt.
-  2. Step 0: ground truth exists (data/agent_results/mocap/out_recording2/ground_truth.npz). Still needed to
-     benchmark: an estimate on trial3 (model of the mount + masks), then a scoring script.
-  3. Step 1: done for tracking (multi-start + score selection, depth-based loss check). Not done: the
-     render-based failure check for every pose source (data/agent_results/render/).
-  4. Step 2: done (GTSAM smoother in the pipeline).
-  5. Simulated replay: one interface, two clay models; replace the drawn grooves in replay.py. Rendering may use
-     the graphics hardware (owner). Tip: a flat plate (owner), one width per tool pooled over its recordings (~4.3 mm),
-     stored with the tool calibration; replaces the ball tip.
-  6. gtsam is in third_party/setup_foundationpose.sh; add ezc3d when the trial3 benchmark enters the repo.
-  7. When the best solution is in the repo and checked: commit it (owner authorised this on 2027-01-01). Push only
-     if asked.
-  8. Then organise the code (separate commit): no redundancy, every function documented in words a junior student
-     can follow, concise, and no change in outputs or run time (save trajectories and timings before, compare after).
+  1. Agent 12 (fast physics) reports: check it, drop its class into modules/sim/physics_clay.py, show, commit.
+  2. Render-vs-video as a term in the estimator (owner required it; only the measure exists). First make the
+     plate width one number per tool: carved.py / evaluate.py use 4.2-5.1 mm (pixel spread), the sim 2.75-2.80 mm
+     (core of the marks). The wide one causes most of the remaining false-contact rim.
+  3. Trial2 right-hand lines end 3-7 mm short at the bottom: pushed clay or a pose bias? (test the surface tilt)
+  4. Trial2 held-out frames over 10 mm (6 -> 8) and lower held-out coverage: find the cause.
+  5. Code clean-up round 2 (todo item 15) once 12 is committed; smoother.py is 454 lines, the carving chain
+     can move to its own file.
+  6. Trial3 benchmark against motion capture: needs a model of the mount and masks (SAM 3 text prompt); the old
+     SAM scratch (checkpoints, frames) is at /home/siqizhou/second_ssd/envs/old_scratch/agent_sam.
 
 HOW TO RUN
   cd <repo>; source third_party/env.sh
   $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial1/Recording_1.db3
   $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial2/Recording_2.db3 --calibration-from data/trial1/Recording_1.db3
-  Replay (uncommitted; replaces modules/pose/replay.py): source third_party/env_sim.sh;
+  Replay: source third_party/env_sim.sh;
   $SIM_PYTHON modules/sim/replay.py data/trial1/Recording_1.db3 --clay heightfield -> data/trial1/pose/replay_heightfield.mp4
   (without --clay: physics, hours with the prototype)
   Stages are cached in <recording folder>/pose/cache/; --force recomputes. If the GPU disappears, the owner's

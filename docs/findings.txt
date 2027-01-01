@@ -641,3 +641,49 @@ what it means. Open tasks are in todo.txt.
           sim_replay.mp4 still in data/trial*/pose/.
   Also:   the root disk fell to 0.9 GB free; I moved the old SAM scratch (3.4 GB: checkpoints, frames) to
           /home/siqizhou/second_ssd/envs/old_scratch/agent_sam. 4.4 GB free now.
+
+2027-01-01 (evening, second session)  Estimate through the dropped frames; tops of the marks; sideways jumps (agent 13)
+  Asked (owner): get the top of the lines where frames are missing; fix the sideways jumps in trial 2; use the
+          render against the video as the signal for missed contacts.
+  Checked: I reran modules/pose/evaluate.py on both trials: identical to data/agent_results/gaps/evaluate_after.txt
+          in every line but the run time. I looked at trial1_render_vs_video.png, trial1_tops.png, trial2_lines.png,
+          trial2_jump.png (same folder). Before = committed code (evaluate_before.txt there).
+  Found:  - The trajectory now has a state at every camera frame, also the dropped ones
+            (pose/trajectory_smoothed_all.npz): carving in 530 of 655 dropped frames (trial1), 834 of 1038 (trial2).
+          - Carving is now a chain over time (hidden Markov model, forward-backward): not carving / carving one
+            mark / carving without a mark; the tip cannot go from one mark to another without leaving the clay.
+            Marks nearer than one mark width are joined (the detector splits lines). A gap of g frames enters
+            with weight 1/g. The end of a mark is known to half a mark pixel (was ~2.6 mm, the cause of hover
+            frames above the tops judged carving).
+          - Sideways step between consecutive carving states, burst max: trial2 12.4 -> 2.7 mm, trial1 5.8 -> 3.1.
+            Trial2 jump at 49.5-50.4 s: the tip no longer visits line 5; one 3.5 mm dent is left at 49.8 s.
+          - The stray grooves the sim showed (hook between lines 8 and 9, branch at line 14 in trial1) are gone:
+            steps over 2 mm in pairs with a dropped state 16 of 633 -> 3 of 670 (trial1), 4 of 1066 -> 1 of 1075.
+          - Tops: first 15 mm of the centre line covered, trial1 burst strokes 0.89 (worst 0.72) -> 1.00 (1.00),
+            clear 0.97 -> 1.00. Path beyond the mark top, median: trial1 -2.2 -> +0.7 mm, trial2 -0.2 -> +1.0.
+          - Render against video (new fixed measure in evaluate.py, modules/strokes/carved.py), missed / false
+            share of the mark area: trial1 0.157 / 0.158 -> 0.099 / 0.148; trial2 0.125 / 0.290 -> 0.111 / 0.225.
+            Missed in the first 15 mm: trial1 0.263 -> 0.087. What is left is mostly a 1-2 pixel rim: farther
+            than 2 px, trial1 9 mm2 missed and 23 mm2 false; trial2 108 and 140 mm2.
+          - Held-out burst median trial1 1.59 -> 1.28 mm; within 2 sigma, burst 0.789 -> 0.821.
+  Worse:  - trial2 held-out frames over 10 mm 6 -> 8 (clear 0 -> 3); held-out mark coverage 0.668 -> 0.594.
+            Cause not found (it appeared with the timeline / centre-line change, not the chain).
+          - pieces on time 0.983 -> 0.973, 0.926 -> 0.899 (the piece set changed, 958 -> 1248, not like for like).
+          - trial1 false contact in the first 15 mm 0.255 -> 0.289 (1-3 px caps above the tops); off the marks
+            0 -> 0.0023; held-out clear median 0.55 -> 0.60 mm.
+          - run time per fit 16 -> 26 s, 26 -> 41 s; smoother.py 400 -> 454 lines.
+  NOT done: the pixel render is the measure, not yet a term in the estimator (owner required both). The
+          estimator's mark term is still the centre-line form of the two-way comparison. Agent's reason: the
+          remaining residual is the rim, driven by a plate width in evaluate.py (4.18 / 5.10 mm, from the pixel
+          spread) that is wider than the marks' core (2.75 / 2.80 mm measured by the sim agent).
+  Open:   - trial2 right-hand lines end 3-7 mm short at the bottom (x 211: -2.9, 230: -4.7, 362: -7.0), before and
+            after. No tip state reaches there; marks are 1.2-2x wider at those ends. Either a blob of pushed clay
+            the tip never enters, or a pose bias at stroke ends. Not a tip-length error (measured); tilt untested.
+          - two plate widths in the repo (carved.py 4.2-5.1 mm, sim 2.75-2.80 mm): use one, stored per tool.
+          - 2-3 false carving frames after a lift inside a gap; stale comment in smoother_graph.py.
+  Kept:   data/agent_results/gaps/ (figures, videos trial{1,2}_render_vs_video.mp4, scripts, steps/).
+  Shown:  page "Estimate through the dropped frames: before and after"
+          (https://claude.ai/artifact/3xPQkiUwQqN6ctHZ1BmuUQ): the figures above, both render-vs-video videos, and
+          the simulated replay rerun by me on the new trajectory (both trials ran, 2 and 3 min; no stray grooves
+          in the final frames).
+  Committed together with the simulated replay (modules/sim/), which reads the all-frames trajectory.

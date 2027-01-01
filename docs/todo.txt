@@ -198,3 +198,12 @@ From the canvas comparison (2027-01-01)
    - 12 (physics fast and trustworthy: speed, grid / step / replay-speed convergence, full trial1 and trial2 runs):
      only data/agent_results/mpm_fast/; deliverable physics_clay.py with the interface of modules/sim/physics_clay.py
    If the session dies again: rerun these three from this item and the state described in status.txt.
+   13 and 14 finished and committed 2027-01-01 21:50 (findings.txt). 12 still running.
+
+From the gaps work (2027-01-01 evening)
+[] render-vs-video as a term in the estimator, not only the measure (owner required)
+[] one plate width per tool, stored with the tool calibration, used by carved.py, evaluate.py and modules/sim
+[] trial2 bottoms of the right-hand lines 3-7 mm short; trial2 held-out outliers 6 -> 8; the 3.5 mm dent at 49.8 s
+[] false carving frames after a lift inside a gap (2-3 frames)
+[] detector: trial2 lines split in two (6/7, 12/13, 15/16), line 19 top 7 mm short
+[] sim: groove tint/shading darker and wider than the real scratches; delete old replay.mp4 / sim_replay.mp4 in data/
