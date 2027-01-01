@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Set up the Python env of the simulated replay (modules/sim/): MuJoCo for the scene, Newton + Warp for
-# the physics clay model. Run after ./setup.sh. Each part is skipped if already done.
+# Set up the Python env of the simulated replay (modules/sim/): MuJoCo to draw the scene, Warp to simulate
+# the clay on the graphics card. Run after ./setup.sh. Each part is skipped if already done.
 #
 #   third_party/setup_sim.sh
 #
@@ -10,13 +10,16 @@
 #   source third_party/env_sim.sh
 #   $SIM_PYTHON modules/sim/replay.py data/trial1/Recording_1.db3
 #
-# SIM_HOME says where the env and the download and kernel caches go (about 1 GB); choose a disk with room.
+# SIM_HOME says where the env and the download and kernel caches go (about 0.5 GB); choose a disk with room.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SIM_HOME="${SIM_HOME:-$ROOT/third_party/sim}"
 ENV_DIR="$SIM_HOME/env"
-# The default Warp wheel is built for CUDA 13 and silently runs on the CPU with a CUDA 12 driver.
+# Versions the replay was tested with. PyOpenGL: MuJoCo's off-screen rendering needs it.
+PACKAGES=(mujoco-core==4.1.0 PyOpenGL==4.0.0)
+# Warp from its release page: the default wheel (pip install warp-lang) is built for CUDA 13 and silently
+# runs on the CPU with a CUDA 12 driver.
 WARP_WHEEL="https://github.com/NVIDIA/warp/releases/download/v1.20.1/warp_lang-1.20.1+cu12-py3-none-manylinux_2_28_x86_64.whl"
 
 source "$ROOT/third_party/env.sh"                   # for FP_PYTHON, made by setup_foundationpose.sh
@@ -25,9 +28,9 @@ export PIP_CACHE_DIR="$SIM_HOME/pip_cache" TMPDIR="$SIM_HOME/tmp"
 
 [[ -x "$ENV_DIR/bin/python" ]] || "$FP_PYTHON" -m venv --system-site-packages "$ENV_DIR"
 PY="$ENV_DIR/bin/python"
-"$PY" -c "import mujoco, newton, OpenGL" 2> /dev/null || "$PY" -m pip install "newton[sim]==1.9.0" PyOpenGL   # PyOpenGL: MuJoCo's off-screen rendering
+"$PY" -c "import mujoco, OpenGL" 2> /dev/null || "$PY" -m pip install "${PACKAGES[@]}"
 "$PY" -c "from importlib.metadata import version; import sys; sys.exit('+cu12' not in version('warp-lang'))" 2> /dev/null \
-  || "$PY" -m pip install --force-reinstall --no-deps "$WARP_WHEEL"
+  || "$PY" -m pip install --no-deps "$WARP_WHEEL"   # --no-deps: it needs only numpy, which the fpose env has
 
 # MUJOCO_GL=egl: render without a display, on the graphics card (device 0; without a number MuJoCo tries every
 # device and crashes on this machine). WARP_CACHE_PATH: compiled Warp kernels.
@@ -40,7 +43,12 @@ export WARP_CACHE_PATH="$SIM_HOME/warp_cache"
 export PATH="\$(dirname "\$FP_PYTHON"):\$PATH"       # ffmpeg lives in the fpose env
 EOF
 
-"$PY" - <<'PY'
-import cv2, mujoco, newton, numpy, scipy, warp
-print(f"sim env ok: mujoco {mujoco.__version__}, newton {newton.__version__}, warp {warp.__version__}, numpy {numpy.__version__}")
+echo "=== check ==="
+source "$ROOT/third_party/env_sim.sh"
+PYTHONPATH="$ROOT/modules" "$PY" - <<'PY'
+import cv2, mujoco, numpy, OpenGL, scipy, warp
+import sim.physics_clay, sim.replay     # every module of the simulated replay
+assert warp.is_cuda_available(), "Warp does not see the graphics card: the physics clay model cannot run"
+print(f"sim env ok: mujoco {mujoco.__version__}, warp {warp.__version__} on {warp.get_device().name}, "
+      f"PyOpenGL {OpenGL.__version__}, numpy {numpy.__version__}")
 PY

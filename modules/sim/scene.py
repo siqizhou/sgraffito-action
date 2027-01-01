@@ -32,8 +32,10 @@ class Scene:
     """The scene in the canvas frame, seen through the recording's camera."""
 
     def __init__(self, first_rgb, K, canvas, height_map, plate, tool_length_m: float, groove_tint, cut_depth_m: float):
-        """`first_rgb` (the camera's first frame) becomes the texture of the board; `height_map` is the
-        untouched clay as a clay model returns it; clay carved `cut_depth_m` deep is coloured `groove_tint`."""
+        """`first_rgb` (the camera's first frame) becomes the texture of the board; `K` is the camera matrix and
+        `canvas` the canvas found by the pose pipeline (it knows where the camera is); `height_map` is the
+        untouched clay as a clay model returns it; the tool is drawn as `plate` (clay.Plate) on a handle,
+        `tool_length_m` long in all; clay carved `cut_depth_m` deep is coloured `groove_tint` (RGB factors)."""
         height, self.cell, self.origin = height_map
         self.image_shape, self.tint, self.cut_depth = first_rgb.shape[:2], np.asarray(groove_tint, np.float32), cut_depth_m
         edges = [np.r_[np.arange(0, n - 1, TILE), n - 1] for n in height.shape]          # tiles share their edge cells: no cracks
@@ -95,7 +97,7 @@ class Scene:
 </mujoco>"""
 
     def show(self, height: np.ndarray, changed_cells: np.ndarray | None = None):
-        """Take a new height map: geometry, and the texture tinted where clay is carved away.
+        """Take a new height map [m]: geometry, and the texture tinted where clay is carved away.
         With `changed_cells` (numbered along the flattened map) only the tiles holding them are redone."""
         self.renderer._gl_context.make_current()
         for k in range(len(self.tiles)) if changed_cells is None else np.unique(self.tile_of_cell[changed_cells]):
@@ -108,7 +110,8 @@ class Scene:
             mujoco.mjr_uploadTexture(self.model, self.renderer._mjr_context, self.model.tex(f"clay{k}").id)
 
     def render(self, T_canvas_tip: np.ndarray, color, tip_color) -> np.ndarray:
-        """The camera's view with the tool at a tip pose (NaN: no tool). Colours are RGB, 0-255."""
+        """The camera's view (RGB image) with the tool at a tip pose in the canvas frame (NaN: no tool).
+        `color` is the handle's and `tip_color` the plate's, RGB 0-255."""
         seen = not np.isnan(T_canvas_tip[0, 0])
         self.data.mocap_pos[0] = T_canvas_tip[:3, 3] if seen else AWAY
         self.data.mocap_quat[0] = Rotation.from_matrix(T_canvas_tip[:3, :3]).as_quat()[[3, 0, 1, 2]] if seen else [1, 0, 0, 0]

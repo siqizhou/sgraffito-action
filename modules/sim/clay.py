@@ -6,6 +6,7 @@
 
 Canvas frame: x right, y up, z out of the clay, z = 0 the untouched surface; height maps are indexed [y, x].
 Tip frame (modules/pose/trajectory.py): origin at the tip, z along the tool towards the tip.
+Poses are 4 x 4 matrices, `T_canvas_tip` takes a point from the tip frame to the canvas frame.
 
     PhysicsClay       default: the tool pushes the clay aside (physics_clay.py; minutes per recording, needs Warp and a GPU)
     HeightfieldClay   quick preview: whatever the tool sweeps through is removed (this file, numpy only)
@@ -30,13 +31,13 @@ class Plate:
     thickness_m: float
     angle_rad: float = 0.0
 
-    def _rotation(self) -> np.ndarray:
-        """Plate axes (wide side, thin side, tool axis) as columns in the tip frame."""
+    def axes(self) -> np.ndarray:
+        """The plate's wide side, thin side and the tool axis, as the columns of a 3 x 3 matrix in the tip frame."""
         return Rotation.from_rotvec([0, 0, self.angle_rad]).as_matrix()
 
     def sweep_points(self, cell_m: float) -> np.ndarray:
-        """Points filling the end of the plate (its last PLATE_REACH_M), in the tip frame, for marking the
-        height-map cells the plate is over. They are at most half a cell apart and stop half a cell short
+        """Points (N, 3) filling the end of the plate (its last PLATE_REACH_M), in the tip frame, for marking
+        the height-map cells the plate is over. They are at most half a cell apart and stop half a cell short
         of the plate's sides, so a cell counts as under the plate when its centre is (otherwise every
         groove would come out half a cell too wide on each side)."""
         def across(size_m: float) -> np.ndarray:
@@ -45,23 +46,35 @@ class Plate:
             return np.linspace(-reach, reach, 2 * int(np.ceil(reach / (cell_m / 2))) + 1)
         along = -np.arange(0, PLATE_REACH_M, cell_m / 2)
         grid = np.meshgrid(across(self.width_m), across(self.thickness_m), along, indexing="ij")
-        return np.stack(grid, -1).reshape(-1, 3) @ self._rotation().T
-
-    def inside(self, points: np.ndarray) -> np.ndarray:
-        """Which tip-frame points are inside the plate."""
-        local = points @ self._rotation()
-        return (np.abs(local[:, 0]) < self.width_m / 2) & (np.abs(local[:, 1]) < self.thickness_m / 2) & (local[:, 2] < 0)
+        return np.stack(grid, -1).reshape(-1, 3) @ self.axes().T
 
 
-class HeightfieldClay:
+class Clay:
+    """What every clay model starts from: a flat height map of the whole board and the tool's last pose."""
+
+    def __init__(self, origin_m, shape, cell_m: float, tool: Plate):
+        """Untouched clay: `shape` (rows, columns) cells of `cell_m`, cell [0, 0] at canvas position `origin_m`."""
+        self.origin, self.cell, self.tool = np.asarray(origin_m, float), cell_m, tool
+        self.height = np.zeros(shape, np.float32)
+        self.pose = None                       # the tip pose of the last `advance`; None = the tool is away
+
+    def advance(self, T_canvas_tip: np.ndarray | None, time_s: float) -> None:
+        """Move the tool to this tip pose (None = away), carving on the way from the previous one. `time_s` is
+        when it gets there; neither model here needs it (carving is slow: the groove depends on the path only)."""
+        raise NotImplementedError
+
+    def height_map(self):
+        """Surface height [m] (rows, columns), cell size [m], canvas position [m] of cell [0, 0]."""
+        return self.height, self.cell, self.origin
+
+
+class HeightfieldClay(Clay):
     """Quick preview: the surface is lowered to the underside of the plate wherever the plate goes.
     No clay is pushed aside."""
 
     def __init__(self, origin_m, shape, cell_m: float, tool: Plate):
-        """Untouched clay: `shape` (rows, columns) cells of `cell_m`, cell [0, 0] at canvas position `origin_m`."""
-        self.origin, self.cell = np.asarray(origin_m, float), cell_m
-        self.height = np.zeros(shape, np.float32)
-        self.points, self.pose = tool.sweep_points(cell_m), None
+        super().__init__(origin_m, shape, cell_m, tool)
+        self.points = tool.sweep_points(cell_m)
 
     def advance(self, T_canvas_tip: np.ndarray | None, time_s: float = 0.0) -> None:
         """Carve along the straight line from the previous pose to this one, in steps of half a cell."""
@@ -75,21 +88,17 @@ class HeightfieldClay:
             ok = (row >= 0) & (row < self.height.shape[0]) & (col >= 0) & (col < self.height.shape[1])
             np.minimum.at(self.height, (row[ok], col[ok]), points[ok, 2])
 
-    def height_map(self):
-        """Surface height [m], cell size [m], canvas position of cell [0, 0]."""
-        return self.height, self.cell, self.origin
 
-
-def new_clay(kind: str, canvas, margin_m: float, tool: Plate):
+def new_clay(kind: str, canvas, margin_m: float, tool: Plate) -> Clay:
     """Untouched clay over the canvas and `margin_m` of board around it; `kind` is "physics" or "heightfield"."""
-    shape = (round((canvas.height_m + 2 * margin_m) / CELL_M), round((canvas.width_m + 2 * margin_m) / CELL_M))
+    model = HeightfieldClay
     if kind == "physics":
-        from sim.physics_clay import PhysicsClay      # imported here: only this model needs Warp and a GPU
-        return PhysicsClay((-margin_m, -margin_m), shape, CELL_M, tool)
-    return HeightfieldClay((-margin_m, -margin_m), shape, CELL_M, tool)
+        from sim.physics_clay import PhysicsClay as model      # imported here: only this model needs Warp and a GPU
+    shape = (round((canvas.height_m + 2 * margin_m) / CELL_M), round((canvas.width_m + 2 * margin_m) / CELL_M))
+    return model((-margin_m, -margin_m), shape, CELL_M, tool)
 
 
-def carve(clay, path: np.ndarray, time_s: np.ndarray) -> dict:
+def carve(clay: Clay, path: np.ndarray, time_s: np.ndarray) -> dict:
     """Drive a clay model along a tool path (N, 4, 4; NaN = tool away) and record what it did.
 
     Returns the untouched map's shape, cell and origin, and for every frame the cells whose height

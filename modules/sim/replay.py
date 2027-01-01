@@ -42,10 +42,12 @@ TOOL, UNSURE, CARVING = (255, 170, 0), (150, 150, 150), (255, 40, 40)     # RGB:
 BOARD_MARGIN_M = 0.04      # how far the board reaches beyond the canvas frame, which ends at the marker centres
 SURE_M = 0.002             # the tip is "sure" when its uncertainty (1 sigma) is below this (only colours the tool; about two camera pixels)
 FPS = 30                   # frame rate of the camera and of the video
+WIDTH_PX = 640             # width of each half of the video: half the camera's, enough to see a groove grow
 
 
 def draw_tool(image: np.ndarray, K: np.ndarray, T_cam_tip: np.ndarray, length_m: float, color, tip_color):
-    """Draw the tool on a camera image as a line with a circle at the tip (nothing where there is no estimate)."""
+    """Draw the tool on a camera image (RGB, changed in place) as a line `length_m` long with a circle at the
+    tip; nothing where there is no estimate (NaN). `K`: camera matrix; `T_cam_tip`: tip pose in the camera frame."""
     if np.isnan(T_cam_tip[0, 0]):
         return
     back, tip = (tuple(int(v) for v in row) for row in geo.project([[0, 0, -length_m], [0, 0, 0]], K, T_cam_tip).round())
@@ -55,7 +57,7 @@ def draw_tool(image: np.ndarray, K: np.ndarray, T_cam_tip: np.ndarray, length_m:
 
 def write_video(path, images, time_s: np.ndarray, width: int):
     """Write images (an iterable of RGB arrays, all one size) as a video `width` pixels wide that runs in
-    real time: image k was taken at time_s[k] and is shown until the next one is due."""
+    real time: image k was taken at time_s[k] [s] and is shown until the next one is due."""
     hold = np.diff(np.round(time_s * FPS).astype(int), append=0).clip(1)      # video frames per image
     encoder = None
     for image, count in zip(images, hold):
@@ -68,10 +70,10 @@ def write_video(path, images, time_s: np.ndarray, width: int):
     encoder.wait()
 
 
-def replay(recording_path: str, clay: str = "physics", out: str | None = None, seconds=None, width: int = 640) -> Path:
+def replay(recording_path: str, clay: str = "physics", out: str | None = None, seconds=None) -> Path:
     """Simulate and render one recording; returns the video's path. `clay` is "physics" or "heightfield";
-    `seconds` = (start, end) limits both the simulation and the video to that part of the recording;
-    each half of the video is `width` pixels wide."""
+    `out` is the video to write (default: <recording folder>/pose/replay_<clay>.mp4); `seconds` = (start, end)
+    limits both the simulation and the video to that part of the recording."""
     folder = Path(recording_path).parent / "pose"
     out = Path(out or folder / f"replay_{clay}.mp4")
     recording, cache = RgbdRecording(recording_path), StageCache(recording_path)
@@ -122,7 +124,7 @@ def replay(recording_path: str, clay: str = "physics", out: str | None = None, s
             yield np.hstack([real, scene.render(track["T_canvas_tip"][i], color, tip_color)])
 
     began = time.time()
-    write_video(out, side_by_side(), track["time_s"][rows.start:rows.stop], 2 * width)
+    write_video(out, side_by_side(), track["time_s"][rows.start:rows.stop], 2 * WIDTH_PX)
     print(f"rendered in {time.time() - began:.1f} s")
     return out
 

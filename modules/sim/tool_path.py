@@ -2,6 +2,9 @@
 
 Nothing here is set per recording: the plate width, the cut depth, how the plate is turned and the
 colour of carved clay are all measured from the recording itself.
+
+`track` is the smoothed trajectory (pose/trajectory_smoothed_all.npz: one row per camera frame, also the
+dropped ones) and `strokes` the detected marks (pose/strokes.npz), both written by modules/pose/run_pose_pipeline.py.
 """
 
 from __future__ import annotations
@@ -39,7 +42,8 @@ def carving_path(track, cut_depth_m: float) -> np.ndarray:
 
 
 def mark_core_width_m(first_rgb, last_rgb, K, T_cam_canvas, strokes) -> float:
-    """Width of the groove itself, without the torn edges the mark detector includes, from the camera images.
+    """Width [m] of the groove itself, without the torn edges the mark detector includes, from the camera's
+    first and last image (`K`: camera matrix, `T_cam_canvas`: canvas pose in the camera frame).
 
     Across each mark, the colour change between the first and the last frame is a bump. The bumps along
     the middle of a mark are lined up on their peaks and their median taken; the width is where that
@@ -65,8 +69,8 @@ def mark_core_width_m(first_rgb, last_rgb, K, T_cam_canvas, strokes) -> float:
 
 
 def plate_angle_rad(track) -> float:
-    """How the plate is turned about the tool axis: it is taken to be broadside to the direction the tip
-    moves in while carving (median over the carving frames, in the tip frame)."""
+    """How the plate is turned about the tool axis [rad]: it is taken to be broadside to the direction the
+    tip moves in while carving (median over the carving frames, in the tip frame)."""
     velocity = np.gradient(track["tip_m"], track["time_s"], axis=0)
     moving = carving_frames(track) & (np.linalg.norm(velocity[:, :2], axis=1) > MOVING_M_S)
     in_tip = np.einsum("nji,nj->ni", track["T_canvas_tip"][moving, :3, :3], velocity[moving])
