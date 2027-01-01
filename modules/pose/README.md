@@ -32,7 +32,7 @@ Check a trajectory against the marks on the clay (needs the stage caches):
 | `foundation_pose.py` | Stage 5: a second tool pose per frame, from the FoundationPose network (GPU) |
 | `../actions/` | Stage 6: the actions, from the marks appearing on the canvas |
 | `trajectory.py` | Stage 7: the tip in the canvas frame per estimator; the camera's timeline with dropped frames |
-| `smoother.py` | Stage 7: one trajectory from all estimators, smooth motion and the marks |
+| `smoother.py` | Stage 7: the trajectory to use, from one estimator (FoundationPose when it ran), smooth motion and the marks |
 | `smoother_carving.py` | The smoother's carving step, no GTSAM: how well each frame's tip fits "carving mark m", and the chain over time (hidden Markov model) that gives a carving probability per frame |
 | `smoother_graph.py` | The GTSAM side: the unknowns, the hand-written factors, the graphs of the pose step and the carving step, the solver, tip covariance |
 | `report.py` | Stage 8: the pose part of the HTML page (`../data_parser/visualize.py` writes the page) |
@@ -50,7 +50,7 @@ pose/trajectory_<estimator>.npz   tip position and orientation (`T_canvas_tip`, 
                                   tool pose in the canvas frame, per frame,
                                   with `action` = which action is being drawn (0 = none) and
                                   `mark_distance_mm` = how far the tip is from that action's marks
-pose/trajectory_smoothed.npz      the one to use: every estimator, smooth motion and the canvas combined
+pose/trajectory_smoothed.npz      the one to use: one estimator, smooth motion and the canvas combined
                                   (pose/smoother.py). Per frame: `T_canvas_tip`, `tip_m`, `tip_quat_xyzw`,
                                   `contact_probability`, `tip_sigma_m` and `tip_cov` (uncertainty),
                                   `T_canvas_tool`; NaN before the first and after the last pose measurement.

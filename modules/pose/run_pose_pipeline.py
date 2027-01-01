@@ -6,7 +6,7 @@
 Outputs, next to the recording (every field, the canvas frame and the units: README.md, "Outputs"):
 
     <recording>.html                  the one page: recording overview + pose results
-    pose/trajectory_smoothed.npz      the trajectory to use: all estimators, smooth motion and the canvas combined
+    pose/trajectory_smoothed.npz      the trajectory to use: one estimator, smooth motion and the canvas combined
     pose/trajectory_smoothed_all.npz  the same for every frame the camera took, also the ones the recorder dropped
     pose/trajectory_<estimator>.npz   the tip per frame from one estimator alone
     pose/actions.npz                  per action: time span, position, cut depth; front-view maps of the canvas
@@ -23,7 +23,7 @@ Stages:
     6 actions          actions, from the marks appearing on the canvas, their depth, and when each mark
                        pixel was carved (seen frame by frame, hand and tool masked by depth)
     7 trajectory       per estimator: tip refitted to the marks, tip in the canvas frame;
-                       then one smoothed trajectory from all estimators (pose/smoother.py);
+                       then the smoothed trajectory from the last estimator (pose/smoother.py);
                        then actions.npz
     8 page             the HTML page
 
@@ -220,14 +220,17 @@ def stage_trajectory(recording, canvas, tool, estimates, actions, config, out: P
 
 
 def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: Path) -> None:
-    """Stage 7, all estimators together: one estimate from every estimator's tool pose, smooth motion, and
-    the canvas as it was seen frame by frame (pose/smoother.py). It is made for every frame the camera took:
+    """Stage 7, the trajectory to use: one estimate from the last estimator's tool pose (FoundationPose when
+    it ran, else the markers), smooth motion, and the canvas as it was seen frame by frame (pose/smoother.py).
+    The estimators are not combined: they look at the same images, so their errors are not independent, and
+    a tool without markers has the tracker alone. It is made for every frame the camera took:
     the ones the recorder dropped have no pose measurement, but the tool moved and carved in them all the
     same. Writes trajectory_smoothed.npz and trajectory_smoothed_all.npz into `out`."""
     n, marks = len(recording), mark_points(actions, canvas)
     times, numbers, recorded = camera_timeline(recording.times_s, recording.frame_numbers)
     action_id = on_timeline(actions.action_id, recorded, 0)
-    smoothed = smooth(times, {name: on_timeline(t.T_canvas_tool, recorded) for name, t in trajectories.items()},
+    name = list(trajectories)[-1]
+    smoothed = smooth(times, {name: on_timeline(trajectories[name].T_canvas_tool, recorded)},
                       action_id, marks, carved.interval_s, tool.tip)
     per_frame, once = smoothed_arrays(smoothed, times, numbers, recorded, action_id,
                                       mark_distance(smoothed.tip_m, action_id, marks))

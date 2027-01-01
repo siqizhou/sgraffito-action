@@ -17,6 +17,9 @@ and honest about uncertainty. These rules were each stated by the owner more tha
   tune on it ("self-optimise").
 - **Off-the-shelf** algorithms where they exist; minimal code the owner will read.
 - **Tool-agnostic.** Nothing may depend on ArUco markers on the tool (trial 3 has none). Board markers are fine.
+- **One pose estimator, not a fusion.** The smoothed trajectory is built from one estimator (FoundationPose when it
+  ran). The marker estimate is not fused in: trial 3 has no tool markers, and both estimators read the same images,
+  so their errors are not independent. The marker trajectory stays only as a file to compare against.
 - **An offline smoother with a motion prior**: the hand does not jump. A pose that jumps is wrong even if it
   lands on a mark.
 

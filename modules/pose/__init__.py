@@ -11,7 +11,7 @@
     tool_model.py          stage 4: tip and handle in the tool frame, mesh of the tool
     foundation_pose.py     stage 5: the tool tracked by the FoundationPose network
     trajectory.py          stage 7: the tip in the canvas frame, per estimator; the camera's timeline
-    smoother.py            stage 7: one trajectory from all estimators, smooth motion and the marks
+    smoother.py            stage 7: the trajectory to use, from one estimator, smooth motion and the marks
     smoother_carving.py    the smoother's carving step: which frames carve which mark (a chain over time)
     smoother_graph.py      the smoother's unknowns, factors and solver (GTSAM)
     report.py              stage 8: the pose part of the HTML page
