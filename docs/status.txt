@@ -1,7 +1,7 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-01 20:50 (machine clock)
+Last updated: 2027-01-01 21:35 (machine clock)
 
 GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator, working without the
@@ -22,10 +22,11 @@ died about 19:45; they die with the session; the continuation briefs are in todo
     render-vs-video measure are in the tree; trial1 first-20% mark coverage 0.797 -> 0.876, burst held-out
     median 1.59 -> 1.29 mm, but pieces on time 0.983 -> 0.961 and false-contact area 0.19 (0.40 in the first
     15 mm) - not checked, not a conclusion. When it reports: rerun evaluate.py, look at its figures, findings, commit.
-  14 simulated replay into the repo as modules/sim/. Edits modules/sim/, modules/pose/replay.py, setup.sh,
-    third_party/setup_sim.sh, .gitignore; no commit. Keeps data/agent_results/sim_repo/ (heightfield videos and
-    per-mark groove reach for both trials exist; physics through the repo entry point not yet shown).
-    Env: /home/siqizhou/second_ssd/envs/sgraffito-sim/ (source third_party/env_sim.sh).
+  14 simulated replay into the repo: REPORTED 2027-01-01 21:30, checked by eye, findings written, shown
+    (https://claude.ai/artifact/X23N2oSJuNSvimS2F2RWMB). NOT committed: modules/sim/replay.py reads
+    pose/trajectory_smoothed_all.npz, written only by agent 13's uncommitted pipeline. Commit modules/sim/,
+    the deletion of modules/pose/replay.py, setup.sh, third_party/setup_sim.sh, .gitignore together with 13.
+    Its findings on stray grooves in dropped frames and the trial2 shift along the lines were sent to 13.
   12 physics clay model fast + trustworthy (owner: physics is the default). Writes only data/agent_results/mpm_fast/;
     deliverable data/agent_results/mpm_fast/physics_clay.py, to be dropped into modules/sim/ by me after 14 lands.
     Partial: 446 s per metre of groove at 0.5 mm cells (16 mm test); depth changes ~30% with replay speed (unexplained).
@@ -100,10 +101,13 @@ HOW TO RUN
   cd <repo>; source third_party/env.sh
   $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial1/Recording_1.db3
   $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial2/Recording_2.db3 --calibration-from data/trial1/Recording_1.db3
-  $FP_PYTHON modules/pose/replay.py data/trial1/Recording_1.db3        -> data/trial1/pose/replay.mp4
+  Replay (uncommitted; replaces modules/pose/replay.py): source third_party/env_sim.sh;
+  $SIM_PYTHON modules/sim/replay.py data/trial1/Recording_1.db3 --clay heightfield -> data/trial1/pose/replay_heightfield.mp4
+  (without --clay: physics, hours with the prototype)
   Stages are cached in <recording folder>/pose/cache/; --force recomputes. If the GPU disappears, the owner's
   `nvidiareloadnvm` alias brings it back (needs their password).
 
 WAITING ON THE OWNER
+  - docs/idea_development/ (main.tex and outputs) has uncommitted changes that are not mine; left alone.
   - Where trial3's two recordings should live (one folder each?).
   - What stalls the recorder every 30 s (needs a look at the recording setup).

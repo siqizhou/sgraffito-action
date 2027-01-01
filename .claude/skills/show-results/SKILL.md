@@ -26,7 +26,7 @@ stated is never overridden on the strength of results they have not seen.
 
 - **Per-stroke report**: `data/agent_results/report_current/make_report.py` (carving path on each mark, tip
   height over time with frame gaps, table per stroke). Regenerate after every change to the estimate.
-- **Replay**: `modules/pose/replay.py` (video | drawn grooves) and the simulated replay (video | render).
+- **Replay**: `modules/sim/replay.py` (video | simulated clay rendered through the camera; `--clay heightfield` is quick).
 - **Render against video**: real canvas | rendered canvas | difference (missed contact, false contact).
 
 ## Rules

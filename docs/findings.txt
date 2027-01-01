@@ -600,3 +600,44 @@ what it means. Open tasks are in todo.txt.
   Means:  sideways jumps handed to agent 13 (same estimator) with a fixed measure to add (sideways step and
           implied acceleration between consecutive carving states). Sim integration (agent 14) already carves
           along the path between frames.
+
+2027-01-01 (evening, second session)  Simulated replay is in the repo as modules/sim/; not committed yet (agent 14)
+  Asked (owner): "integrate the sim part and push everything".
+  Shown:  page "Simulated replay in the repo: render against the real canvas"
+          (https://claude.ai/artifact/X23N2oSJuNSvimS2F2RWMB): real last frame | rendered final canvas for both
+          trials, both replay videos, heightfield against physics on trial1 lines 4, 5, 10. I looked at the stills.
+  Found:  - One entry point, modules/sim/replay.py (camera | simulation), driven by every carving state of the
+            trajectory including the dropped frames; reads pose/trajectory_smoothed_all.npz, which only agent 13's
+            uncommitted pipeline writes. modules/pose/replay.py (drawn grooves) is deleted.
+          - Heightfield, whole recording: carving 1-2 s; the whole command 2 min (trial1), 3.7 min (trial2), nearly
+            all rendering and encoding. Render against the real frame at the board markers: under 0.25 px (tests
+            the camera model, not the canvas pose).
+          - Driving the clay in the dropped frames closed the 10-18 mm holes in trial1 lines 9, 14, 15, 17 (holes
+            left: 2 mm in line 18, 3 mm in line 17). The holes were the input, not the sim.
+          - It exposed stray grooves (seen in the stills): trial1 a hook and diagonal between lines 8 and 9
+            (t 41.2-41.5 s), a diagonal branch at line 14, caps on top of lines 1 and 2; trial2 two diagonal links
+            between lines 5 and 6 (the known jump at 49.5-50.4 s). Sideways steps over 2 mm between consecutive
+            carving states: 16 of 633 pairs that include a dropped state against 1 of 1,051 recorded pairs (trial1);
+            4 of 1,066 against 2 of 1,719 (trial2). The estimate calls dropped-frame states "carving" while the
+            tip crosses clean clay.
+          - Groove beyond the mark top, median: trial1 clear 1.6 mm, burst 0.6; trial2 clear 4.2, burst 2.7. In
+            trial2 the carving path itself is that far up; on lines 8, 9, 14, 20 the clay above the mark is clean,
+            and the same grooves end 1-5.5 mm short at the bottom. Reads as the path shifted along the lines,
+            growing left to right (-1 to +5 mm); inferred from the table, not tested. Lines 6/7, 12/13, 15/16 are
+            one line split in two by the detector; line 19's detected top is 7 mm short.
+          - Plate width from the marks' core (half-height width of the colour change), per recording: 2.75 mm
+            (trial1), 2.80 mm (trial2). The earlier 4.3 mm included the torn edges. Simulated groove width 3.0 /
+            3.5 mm after fixing a footprint that was half a cell too wide on each side. Not yet stored per tool.
+          - The rendered grooves look wider and darker than the real scratches.
+          - Physics prototype through the same entry point on trial1 lines 4, 5, 10: runs, no NaN, depth 1.13-1.16
+            mm, ridges and end mounds up to 2.8 mm (the real marks have no end mound). 158-194 times slower than
+            real time, about 100 min per metre; projected 2.5-3 h (trial1), 4-7 h (trial2), not run.
+          - third_party/setup_sim.sh was tested from scratch on the second disk (1 min 48, 657 MB, heightfield
+            replay and Warp on the GPU worked; physics not run in the fresh env).
+  Means:  the sim is ready to commit together with agent 13's estimator work (it depends on its output file).
+          The stray grooves and the trial2 shift along the lines were sent to agent 13 as requirements. The fast
+          physics class (agent 12) drops into modules/sim/physics_clay.py: constructor (origin_m, shape, cell_m, tool).
+  Open:   store the plate width once per tool; groove tint/shading; no full physics run; old replay.mp4 and
+          sim_replay.mp4 still in data/trial*/pose/.
+  Also:   the root disk fell to 0.9 GB free; I moved the old SAM scratch (3.4 GB: checkpoints, frames) to
+          /home/siqizhou/second_ssd/envs/old_scratch/agent_sam. 4.4 GB free now.
