@@ -3,7 +3,7 @@
 Nothing here is set per recording: the plate width, the cut depth, how the plate is turned and the
 colour of carved clay are all measured from the recording itself.
 
-`track` is the smoothed trajectory (pose/trajectory_smoothed_all.npz: one row per camera frame, also the
+`track` is the smoothed trajectory (pose/trajectory_smoothed.npz: one row per camera frame, also the
 dropped ones) and `actions` the detected marks (pose/actions.npz), both written by modules/pose/run_pose_pipeline.py.
 """
 

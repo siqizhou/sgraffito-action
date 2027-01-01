@@ -1,7 +1,7 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-02 00:25 (machine clock; the two earlier stamps of this night were guessed too late)
+Last updated: 2027-01-02 00:35 (machine clock)
 
 GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator, working without the
@@ -11,7 +11,11 @@ GOAL RIGHT NOW
   clay models behind one interface (heightfield carve and physics), physics preferred.
 
 RUNNING
-  Nothing is running. Clean-up round 2 is committed (b3efa3a, e9e32e4, 34be70a) and the rename to "action" is
+  ONE SMOOTHED FILE (owner, 2027-01-02): pose/trajectory_smoothed.npz has every camera frame; the _all file and the
+  recorded-frames file are gone; actions.npz has start_row / end_row into it. Checked on both trials (findings, last entry).
+  Replay videos: trial1 (both) are from the one-estimator trajectory; trial2 heightfield and physics are being rebuilt
+  (logs in data/agent_results/one_smoothed_file/replay_trial2_*.log; if the job died, rerun the two replay commands below).
+  Older notes below say "Nothing is running": Clean-up round 2 is committed (b3efa3a, e9e32e4, 34be70a) and the rename to "action" is
   committed (b5332f7), both checked on both trials (values identical) and pushed. data/trial{1,2}/pose/ hold
   actions.npz and cache/6_actions.pkl. Working copies in /home/siqizhou/second_ssd/cleanup2/ can be deleted.
   Dates: findings entries marked "2027-01-02" were written the same evening (machine clock 2027-01-01).
@@ -100,6 +104,8 @@ HOW TO RUN
   `nvidiareloadnvm` alias brings it back (needs their password).
 
 WAITING ON THE OWNER
+  - main.tex, files list: the items for trajectory_smoothed.npz ("each of the F recorded frames") and
+    trajectory_smoothed_all.npz are outdated since there is one file now; told the owner, not edited.
   - docs/idea_development/main.tex, data-format appendix: the owner reviews the "Files" part before the loading
     and fields parts are rewritten. RULE (owner): "my own words are precious dont overwrite" - only agent-written
     text or placeholders may be replaced there; backups in the scratch folder (main_before_*.tex).

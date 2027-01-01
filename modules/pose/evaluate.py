@@ -68,7 +68,7 @@ def load(recording_path: str) -> dict:
     """What the smoother is given in stage 7 of the pipeline, read back from the pipeline's files, on the
     camera's timeline (dropped frames included); and what the measures need."""
     pose, cache = Path(recording_path).parent / "pose", StageCache(recording_path)
-    smoothed = np.load(pose / "trajectory_smoothed_all.npz")
+    smoothed = np.load(pose / "trajectory_smoothed.npz")
     names = [key.removeprefix("weight_") for key in smoothed.files if key.startswith("weight_")]    # pipeline order
     tracks = {name: np.load(pose / f"trajectory_{name}.npz") for name in names}
     times, action_id, recorded = smoothed["time_s"], smoothed["action"], smoothed["observed"]

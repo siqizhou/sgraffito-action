@@ -136,7 +136,7 @@ def build_trajectory(T_canvas_tool: np.ndarray, tip_in_tool: np.ndarray, time_s:
 
 def smoothed_arrays(smoothed, time_s: np.ndarray, frame_number: np.ndarray, recorded: np.ndarray,
                     action: np.ndarray, mark_distance_mm: np.ndarray) -> tuple[dict, dict]:
-    """The fields of trajectory_smoothed[_all].npz from the smoother's result (`smoother.Smoothed`), which has
+    """The fields of trajectory_smoothed.npz from the smoother's result (`smoother.Smoothed`), which has
     one row per camera frame (M of them, see `camera_timeline`). `action` (M,): the action being drawn, 0 = none;
     `mark_distance_mm` (M,): how far the tip is from that action's marks.
     Returns (fields with one row per frame, fields that hold once for the recording)."""

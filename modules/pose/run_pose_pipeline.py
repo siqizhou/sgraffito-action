@@ -6,8 +6,8 @@
 Outputs, next to the recording (every field, the canvas frame and the units: README.md, "Outputs"):
 
     <recording>.html                  the one page: recording overview + pose results
-    pose/trajectory_smoothed.npz      the trajectory to use: one estimator, smooth motion and the canvas combined
-    pose/trajectory_smoothed_all.npz  the same for every frame the camera took, also the ones the recorder dropped
+    pose/trajectory_smoothed.npz      the trajectory to use: one estimator, smooth motion and the canvas combined;
+                                      one row per frame the camera took, also the ones the recorder dropped
     pose/trajectory_<estimator>.npz   the tip per frame from one estimator alone
     pose/actions.npz                  per action: time span, position, cut depth; front-view maps of the canvas
     pose/cache/                       per-stage results (pose/cache.py); delete a file to redo that stage,
@@ -225,7 +225,7 @@ def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: 
     The estimators are not combined: they look at the same images, so their errors are not independent, and
     a tool without markers has the tracker alone. It is made for every frame the camera took:
     the ones the recorder dropped have no pose measurement, but the tool moved and carved in them all the
-    same. Writes trajectory_smoothed.npz and trajectory_smoothed_all.npz into `out`."""
+    same. Writes trajectory_smoothed.npz into `out`."""
     n, marks = len(recording), mark_points(actions, canvas)
     times, numbers, recorded = camera_timeline(recording.times_s, recording.frame_numbers)
     action_id = on_timeline(actions.action_id, recorded, 0)
@@ -234,10 +234,9 @@ def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: 
                       action_id, marks, carved.interval_s, tool.tip)
     per_frame, once = smoothed_arrays(smoothed, times, numbers, recorded, action_id,
                                       mark_distance(smoothed.tip_m, action_id, marks))
-    # Two files with the same fields: one row per recorded frame (row i = frame i of the recording, as every
-    # other file of the pipeline), and one row per camera frame, dropped ones included (`observed` False).
-    np.savez(out / "trajectory_smoothed.npz", **{name: values[recorded] for name, values in per_frame.items()}, **once)
-    np.savez(out / "trajectory_smoothed_all.npz", **per_frame, **once,
+    # One row per camera frame, dropped ones included (`observed` False). Every other file of the pipeline has
+    # one row per recorded frame: `frame_index` is that row, and actions.npz has each action's rows in this file.
+    np.savez(out / "trajectory_smoothed.npz", **per_frame, **once,
              frame_index=on_timeline(np.arange(n, dtype=float), recorded, -1).astype(int))
     carving = smoothed.contact > 0.5
     print("  smoothed: " + ", ".join(f"{name} noise {sigma[1] * 1e3:.1f} mm / {np.degrees(sigma[0]):.1f} deg"
@@ -245,7 +244,7 @@ def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: 
           + f"; tip {np.round(smoothed.tip_in_tool_m * 1e3, 1)} mm; carving in "
           + f"{int(carving[recorded].sum())}/{n} recorded frames and "
           + f"{int(carving[~recorded].sum())}/{int((~recorded).sum())} dropped ones "
-          + "-> trajectory_smoothed.npz, trajectory_smoothed_all.npz")
+          + "-> trajectory_smoothed.npz")
 
 
 def stage_actions_file(recording, canvas, trajectories, actions, depth, out: Path):
@@ -256,10 +255,12 @@ def stage_actions_file(recording, canvas, trajectories, actions, depth, out: Pat
     tips = [trajectory.tip for trajectory in trajectories.values()]
     agreement = estimator_agreement(actions, tips[0], tips[-1]) if len(tips) == 2 else None
     unknown = np.full(len(found), np.nan)
+    row = np.flatnonzero(camera_timeline(recording.times_s, recording.frame_numbers)[2])  # of a recorded frame
     np.savez_compressed(
         out / "actions.npz",
         index=[s.index for s in found], start_frame=[s.start_frame for s in found],
-        end_frame=[s.end_frame for s in found], start_s=[s.start_s for s in found], end_s=[s.end_s for s in found],
+        end_frame=[s.end_frame for s in found],
+        start_row=[row[s.start_frame] for s in found], end_row=[row[s.end_frame] for s in found], start_s=[s.start_s for s in found], end_s=[s.end_s for s in found],
         centre_mm=[s.centre_mm for s in found], extent_mm=[s.extent_mm for s in found],
         cut_depth_mm=depth.cut_mm, cut_depth_noise_mm=depth.cut_noise_mm,
         groove_height_mm=depth.floor_mm, surface_height_mm=depth.surface_mm,

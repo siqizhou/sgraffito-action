@@ -18,7 +18,7 @@ If the estimate is right, the simulated grooves grow where and when the real one
 
 Once: `third_party/setup_sim.sh` (its own Python env with MuJoCo and Warp; under a minute, 0.5 GB).
 Before: `modules/pose/run_pose_pipeline.py` on the recording; the replay reads `pose/actions.npz`,
-`pose/trajectory_smoothed_all.npz` and `pose/cache/2_canvas.pkl` from the recording's folder.
+`pose/trajectory_smoothed.npz` and `pose/cache/2_canvas.pkl` from the recording's folder.
 
     source third_party/env_sim.sh
     $SIM_PYTHON modules/sim/replay.py data/trial1/Recording_1.db3                      # physics  -> data/trial1/pose/replay_physics.mp4

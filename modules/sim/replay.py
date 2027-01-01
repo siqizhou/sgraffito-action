@@ -79,7 +79,7 @@ def replay(recording_path: str, clay: str = "physics", out: str | None = None, s
     recording, cache = RgbdRecording(recording_path), StageCache(recording_path)
     canvas, actions = cache.load("2_canvas"), np.load(folder / "actions.npz")
     # One row per frame the camera took, also the ones the recorder dropped (`observed` False, `frame_index` -1).
-    track = np.load(folder / "trajectory_smoothed_all.npz")
+    track = np.load(folder / "trajectory_smoothed.npz")
     rows = range(*np.searchsorted(track["time_s"], seconds or (0, np.inf)))
     measured = measure(recording, canvas, track, actions)
     plate, cut_depth_m, length_m = measured["plate"], measured["cut_depth_m"], float(track["tool_length_m"])

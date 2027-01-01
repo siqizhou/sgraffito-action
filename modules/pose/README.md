@@ -51,16 +51,17 @@ pose/trajectory_<estimator>.npz   tip position and orientation (`T_canvas_tip`, 
                                   with `action` = which action is being drawn (0 = none) and
                                   `mark_distance_mm` = how far the tip is from that action's marks
 pose/trajectory_smoothed.npz      the one to use: one estimator, smooth motion and the canvas combined
-                                  (pose/smoother.py). Per frame: `T_canvas_tip`, `tip_m`, `tip_quat_xyzw`,
-                                  `contact_probability`, `tip_sigma_m` and `tip_cov` (uncertainty),
+                                  (pose/smoother.py). One row per frame the camera took, also the ones
+                                  the recorder dropped (`observed` False: no image and no pose measurement,
+                                  estimated from the motion and the canvas, with a larger `tip_sigma_m`):
+                                  the tool also carved in dropped frames. `frame_index` = row in the other
+                                  per-frame files, -1 for a dropped frame. Per row: `T_canvas_tip`, `tip_m`,
+                                  `tip_quat_xyzw`, `contact_probability`, `tip_sigma_m` and `tip_cov` (uncertainty),
                                   `T_canvas_tool`; NaN before the first and after the last pose measurement.
                                   Once: `tip_in_tool_m`, `surface_tilt` (the clay is not exactly z = 0)
-pose/trajectory_smoothed_all.npz  the same fields for every frame the camera took, also the ones the recorder
-                                  dropped (`observed` False: no image and no pose measurement, estimated
-                                  from the motion and the canvas, with a larger `tip_sigma_m`).
-                                  `frame_index` = row in the per-frame files, -1 for a dropped frame.
-                                  Use this one to drive a simulation: the tool also carved in dropped frames
-pose/actions.npz                  per action: time span, position, cut depth, estimator agreement;
+pose/actions.npz                  per action: time span (`start_frame`..`end_frame` in the recording,
+                                  `start_row`..`end_row` in trajectory_smoothed.npz), position, cut depth,
+                                  estimator agreement;
                                   plus front-view maps of the canvas: image before and after,
                                   which action each mark belongs to, height above the marker plane
 

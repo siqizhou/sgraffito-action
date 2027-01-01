@@ -774,3 +774,18 @@ what it means. Open tasks are in todo.txt.
   Caveat: in trials 1-2 FoundationPose still takes its tool model and starting pose from the marker cube, so
           this is not a marker-free result yet.
   Open:   replay videos in data/trial*/pose/ are from the fused trajectory (rerun modules/sim/replay.py).
+
+2027-01-02  One smoothed trajectory file instead of two
+  Asked (owner): "why do we keep two?" then "let's keep only all?".
+  Decided (owner): keep only the smoothed trajectory with every camera frame (dropped ones filled in).
+  Done:   pose/trajectory_smoothed.npz now has one row per camera frame (2445 trial1, 3798 trial2); it is the old
+          trajectory_smoothed_all.npz under the shorter name (my choice of name; the owner said "keep only all").
+          The file with one row per recorded frame is gone: nothing in modules/ read it.
+          actions.npz gained start_row / end_row: each action's first and last row in trajectory_smoothed.npz
+          (start_frame / end_frame still count recorded frames, as the per-estimator files do).
+  Checked: both trials rerun. New trajectory_smoothed.npz equals the old _all file field by field; the old fields
+          of actions.npz are unchanged; frame_index[start_row] == start_frame for every action; evaluate.py prints
+          the same numbers as data/agent_results/fusion/evaluate_after.txt (only the run-time line differs).
+          Reference copies and logs: data/agent_results/one_smoothed_file/.
+  Open:   docs/idea_development/main.tex still lists both files (owner's text, not edited).
+          load_actions still reads a per-estimator file, not the smoothed one (todo).
