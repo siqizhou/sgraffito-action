@@ -6,7 +6,8 @@
 Outputs, next to the recording:
 
     <recording>.html                  the one page: recording overview + pose results
-    pose/trajectory_<estimator>.npz   tip and tool pose in the canvas frame, per frame,
+    pose/trajectory_<estimator>.npz   tip position and orientation (`T_canvas_tip`, `tip_quat_xyzw`) and
+                                      tool pose in the canvas frame, per frame,
                                       with `stroke` = which stroke is being drawn (0 = none)
     pose/strokes.npz                  per stroke: time span, position, cut depth, estimator agreement;
                                       plus front-view maps of the canvas: image before and after,
@@ -36,6 +37,8 @@ Stages:
     8 page             the HTML page
 
 Use --skip-foundation-pose to run the marker-only path (no GPU needed).
+Use --calibration-from <other recording>.db3 to reuse that recording's marker-cube and tip
+calibration (same physical tool) instead of calibrating again from this recording.
 """
 
 from __future__ import annotations
@@ -75,10 +78,12 @@ def cached(path: Path, compute, force: bool = False):
 
 
 def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool = True,
-        mesh_parts: str = "cube", force: bool = False) -> Path:
+        mesh_parts: str = "cube", force: bool = False, calibration_from: str | None = None) -> Path:
     out = Path(recording_path).parent / "pose"
     cache = out / "cache"
     cache.mkdir(parents=True, exist_ok=True)
+    # A tool calibrated on another recording: its cube (faces, sizes) and its tip.
+    borrowed = Path(calibration_from).parent / "pose" / "cache" if calibration_from else None
     recording = RgbdRecording(recording_path)
     detector = MarkerDetector(config.marker_dictionary)
     K, n = recording.K, len(recording)
@@ -93,10 +98,13 @@ def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool =
     print(f"  {canvas.width_m * 1e3:.1f} x {canvas.height_m * 1e3:.1f} mm between markers, "
           f"surface rms {canvas.surface_rms_m * 1e3:.2f} mm")
 
-    print("3 marker cube")
+    print("3 marker cube" + (f" (calibration from {calibration_from})" if borrowed else ""))
 
     def marker_stage():
-        cube = calibrate_cube(observations, K, config.tool.marker_ids)
+        if borrowed:
+            cube = pickle.loads((borrowed / "3_marker_cube.pkl").read_bytes())[0]
+        else:
+            cube = calibrate_cube(observations, K, config.tool.marker_ids)
         poses, faces, previous = np.full((n, 4, 4), np.nan), np.zeros(n, int), None
         for i, frame_observations in enumerate(observations):
             result = cube.pose(frame_observations, K, previous)
@@ -112,6 +120,8 @@ def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool =
     print("4 tool model")
 
     def tool_stage():
+        if borrowed:
+            return pickle.loads((borrowed / "4_tool_model.pkl").read_bytes())
         seen = faces > 0
         tip = calibrate_tip(canvas.T_canvas_cam @ marker_poses[seen], band_m=config.tool.contact_band_m)
         trusted = {int(i): marker_poses[i] for i in np.nonzero(faces >= 2)[0]}
@@ -148,8 +158,9 @@ def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool =
         fp_result = cached(cache / f"5_foundation_pose_{mesh_parts}.pkl", fp_stage, force)
         estimates["foundation_pose"] = fp_result.T_cam_tool
         print(f"  {int((~np.isnan(fp_result.T_cam_tool[:, 0, 0])).sum())}/{n} frames, "
-              f"{int(fp_result.registered.sum())} registrations, "
-              f"{fp_result.seconds_per_frame * 1e3:.1f} ms per frame")
+              f"{int(fp_result.registered.sum())} registrations at "
+              f"{fp_result.seconds_per_registration:.1f} s each, "
+              f"{fp_result.seconds_per_frame * 1e3:.1f} ms per tracked frame")
 
     print("6 strokes")
 
@@ -217,5 +228,8 @@ if __name__ == "__main__":
     parser.add_argument("--mesh", choices=("cube", "tool"), default="cube",
                         help="what FoundationPose tracks: the marker cube alone, or the whole tool")
     parser.add_argument("--force", action="store_true", help="recompute every stage")
+    parser.add_argument("--calibration-from", metavar="RECORDING",
+                        help="reuse the marker-cube and tip calibration of another recording of the same tool")
     args = parser.parse_args()
-    run(args.recording, PipelineConfig(), not args.skip_foundation_pose, args.mesh, args.force)
+    run(args.recording, PipelineConfig(), not args.skip_foundation_pose, args.mesh, args.force,
+        args.calibration_from)

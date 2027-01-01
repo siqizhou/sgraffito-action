@@ -212,16 +212,21 @@ class RealSenseBag:
             yield self.frame(stream, i)
 
     def pair_indices(self) -> list[tuple[int, int]]:
-        """(color index, depth index) for frame numbers present in both streams."""
-        depth = {n: i for i, n in enumerate(self.frame_numbers("depth"))}
-        return [
-            (i, depth[n])
-            for i, n in enumerate(self.frame_numbers("color"))
-            if n in depth
-        ]
+        """(color index, depth index) of frames captured together: the depth frame
+        nearest in time to each color frame, if it is within half a frame period.
+
+        Matched by timestamp, not frame number: the two streams' counters can start
+        apart, which would pair every color frame with a depth frame from another time."""
+        color, depth = self.timestamps_ms("color"), self.timestamps_ms("depth")
+        if not len(color) or not len(depth):
+            return []
+        after = np.clip(np.searchsorted(depth, color), 1, len(depth) - 1)
+        nearest = np.where(color - depth[after - 1] <= depth[after] - color, after - 1, after)
+        tolerance = 500.0 / self.stream_info("depth")["fps"]
+        return [(i, int(j)) for i, j in enumerate(nearest) if abs(color[i] - depth[j]) < tolerance]
 
     def pairs(self) -> Iterator[tuple[Frame, Frame]]:
-        """Color and depth frames captured together, matched by frame number."""
+        """Color and depth frames captured together, matched by timestamp."""
         for ci, di in self.pair_indices():
             yield self.frame("color", ci), self.frame("depth", di)
 

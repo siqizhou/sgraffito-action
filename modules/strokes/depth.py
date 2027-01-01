@@ -88,7 +88,7 @@ def measure_depth(recording, canvas, strokes: StrokeResult, config: DepthConfig 
     config = config or DepthConfig()
     n, K, k = len(recording), recording.K, config.reference_frames
     mm_per_px = canvas.width_m * 1e3 / strokes.mark_mask.shape[1]
-    homography, size = front_view_homography(canvas, K, mm_per_px)
+    homography, size = front_view_homography(canvas, K, mm_per_px, strokes.mark_mask.shape[::-1])
     depth_clean, depth_finished = _median_depth(recording, range(k)), _median_depth(recording, range(n - k, n))
     plane = base_plane(canvas, depth_finished, K, config.marker_disc)
     clean = height_map(depth_clean, K, plane, homography, size)

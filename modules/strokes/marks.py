@@ -75,9 +75,12 @@ class StrokeResult:
     finished_rgb: np.ndarray = field(repr=False, default=None)  # ...and after the last
 
 
-def front_view_homography(canvas, K: np.ndarray, mm_per_px: float) -> tuple[np.ndarray, tuple[int, int]]:
-    """Homography from camera pixels to a front view of the canvas (x right, y up)."""
-    width, height = int(round(canvas.width_m * 1e3 / mm_per_px)), int(round(canvas.height_m * 1e3 / mm_per_px))
+def front_view_homography(canvas, K: np.ndarray, mm_per_px: float,
+                          size: tuple[int, int] | None = None) -> tuple[np.ndarray, tuple[int, int]]:
+    """Homography from camera pixels to a front view of the canvas (x right, y up).
+    `size` (width, height) makes the view line up with a map that already exists."""
+    width, height = size or (int(round(canvas.width_m * 1e3 / mm_per_px)),
+                             int(round(canvas.height_m * 1e3 / mm_per_px)))
     corners = np.array([[0, 0, 0], [canvas.width_m, 0, 0], [canvas.width_m, canvas.height_m, 0], [0, canvas.height_m, 0]])
     source = geo.project(geo.transform(canvas.T_cam_canvas, corners), K).astype(np.float32)
     target = np.array([[0, height - 1], [width - 1, height - 1], [width - 1, 0], [0, 0]], np.float32)

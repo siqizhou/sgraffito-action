@@ -34,7 +34,11 @@ class TrackResult:
     T_cam_tool: np.ndarray       # (N, 4, 4), NaN where there is no estimate
     registered: np.ndarray       # (N,) bool, True on frames that were (re)registered
     register_scores: list[float]
-    seconds_per_frame: float
+    seconds_per_frame: float     # a typical track call (median)
+    # A typical registration: it scores hundreds of pose hypotheses, so it costs
+    # hundreds of track calls. The first one also builds the TensorRT engines if
+    # they are not cached yet; the median leaves that out.
+    seconds_per_registration: float = float("nan")
 
 
 def _environment(name: str) -> str:
@@ -76,7 +80,7 @@ class FoundationPoseTracker:
         `reference`: frame index -> marker-based pose, used only to notice drift."""
         poses = np.full((n_frames, 4, 4), np.nan)
         registered = np.zeros(n_frames, bool)
-        scores, seconds, tracking = [], [], False
+        scores, track_s, register_s, tracking = [], [], [], False
         for frame in frames:
             i = frame.index
             if not tracking:
@@ -88,12 +92,14 @@ class FoundationPoseTracker:
             else:
                 result = self._estimator.track(self._frame(frame))
             poses[i] = result.pose
-            seconds.append(result.elapsed_s)
+            (register_s if registered[i] else track_s).append(result.elapsed_s)
             if i in reference and self._drifted(poses[i], reference[i]):
                 tracking = False                               # re-register on the next masked frame
             if progress:
                 progress(i)
-        return TrackResult(poses, registered, scores, float(np.mean(seconds)) if seconds else 0.0)
+        return TrackResult(poses, registered, scores,
+                           float(np.median(track_s)) if track_s else float("nan"),
+                           float(np.median(register_s)) if register_s else float("nan"))
 
     def _drifted(self, pose, reference) -> bool:
         offset = np.linalg.norm(pose[:3, 3] - reference[:3, 3])

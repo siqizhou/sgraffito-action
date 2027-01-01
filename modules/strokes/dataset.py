@@ -11,7 +11,9 @@ clay surface, x right, y up, z out of the clay. Images and maps are indexed
 A sample holds:
 
     what the canvas looked like     canvas_before_rgb, canvas_after_rgb, mark (this stroke's pixels)
-    what the tool did, per frame    time_s, tip_m, tip_smooth_m, T_canvas_tool, tilt_deg, heading_deg, contact, valid
+    what the tool did, per frame    time_s, tip_m, tip_smooth_m, T_canvas_tip, tip_quat_xyzw, T_canvas_tool,
+                                    tilt_deg, heading_deg, contact, valid
+                                    (T_canvas_tip / tip_quat_xyzw: the tip's orientation, see pose/trajectory.py)
     summary                         index, start_s, end_s, centre_mm, extent_mm, cut_depth_mm, groove_height_mm,
                                     surface_height_mm, tip_distance_mm, tip_distance_max_mm, estimators_disagree
 """
@@ -23,7 +25,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-PER_FRAME = ("time_s", "frame_number", "valid", "T_canvas_tool", "tip_m", "tip_smooth_m", "tilt_deg", "heading_deg", "contact")
+PER_FRAME = ("time_s", "frame_number", "valid", "T_canvas_tool", "T_canvas_tip", "tip_quat_xyzw", "tip_m", "tip_smooth_m",
+             "tilt_deg", "heading_deg", "contact")
 PER_STROKE = ("index", "start_frame", "end_frame", "start_s", "end_s", "centre_mm", "extent_mm", "cut_depth_mm",
               "groove_height_mm", "surface_height_mm", "tip_distance_mm", "tip_distance_max_mm", "estimators_disagree")
 
