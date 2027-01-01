@@ -1,3 +1,8 @@
+# Data processing
+[] brainstorm methods to reliably detect each stroke placed on canvas to prep data for learning the skill
+[] keep only strokes with reliably tracked poses 
+
+# Organization
 [x] move data parser files in modules to modules/data_parser (each module should be in their own directory)
 [x] move setup_foundationpose.sh to third_party 
 [x] write one setup script for the whole package in the main directory
