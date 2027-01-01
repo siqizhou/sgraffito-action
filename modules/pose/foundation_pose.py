@@ -1,5 +1,9 @@
 """Stage 5 - FoundationPose tracking.
 
+FoundationPose is a neural pose estimator: given a mesh of an object and an RGB-D frame it
+returns the object's pose. It has two networks: one refines a pose it is given, one scores
+how well a pose fits the image.
+
 Wraps NVIDIA's foundation-pose-inference-library, with one call we added to it
 (`refine_poses`, third_party/refine_poses.patch): refine poses of our choosing
 and let the library's score network rank the results.
@@ -40,21 +44,22 @@ STARTS = ("registered", "previous", "predicted", "marker", "shifted")
 
 @dataclass
 class FoundationPoseConfig:
-    refine_iterations_register: int = 5
-    refine_iterations_track: int = 2
+    """Settings of the tracker."""
+    refine_iterations_register: int = 5   # refinement steps per pose when registering
+    refine_iterations_track: int = 2      # ...and per starting pose when tracking
 
 
 @dataclass
 class TrackResult:
+    """What the tracker found, for the N frames of a recording."""
     T_cam_tool: np.ndarray       # (N, 4, 4), NaN where there is no estimate
     registered: np.ndarray       # (N,) bool, True on frames that were (re)registered
-    register_scores: list[float]
     seconds_per_frame: float     # a typical tracked frame (median): all its starts refined and scored
-    # A typical registration: it scores hundreds of pose hypotheses. The first one
-    # also builds the TensorRT engines if they are not cached yet; the median leaves that out.
-    seconds_per_registration: float = float("nan")
-    start: np.ndarray = None     # (N,) which start won, as an index into STARTS; -1 where there is no estimate
-    score: np.ndarray = None     # (N,) score of the kept pose; only comparable within one frame
+    # A typical registration: it scores hundreds of pose hypotheses. The first one also builds
+    # the networks for this GPU (TensorRT engines) if they are not cached yet; the median leaves that out.
+    seconds_per_registration: float
+    start: np.ndarray            # (N,) which start won, as an index into STARTS; -1 where there is no estimate
+    score: np.ndarray            # (N,) score of the kept pose; only comparable within one frame
 
 
 def _environment(name: str) -> str:
@@ -75,6 +80,8 @@ def _predict(earlier, latest, time_s: float) -> np.ndarray:
 
 
 class FoundationPoseTracker:
+    """Tracks one tool, given as a mesh, through the frames of a recording."""
+
     def __init__(self, mesh_path: Path, image_size: tuple[int, int], config: FoundationPoseConfig):
         """Load the mesh and the networks. `image_size` is (width, height)."""
         import trimesh
@@ -148,9 +155,7 @@ class FoundationPoseTracker:
                 recent = (recent + [(frame.time_s, pose)])[-2:]
             if progress:
                 progress(i)
-        registered = start == 0
-        return TrackResult(poses, registered, [float(s) for s in score[registered]],
-                           float(np.median(track_s)) if track_s else float("nan"),
+        return TrackResult(poses, start == 0, float(np.median(track_s)) if track_s else float("nan"),
                            float(np.median(register_s)) if register_s else float("nan"), start, score)
 
     def _starts(self, recent, time_s: float, marker_pose) -> tuple[list[str], list[np.ndarray]]:

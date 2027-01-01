@@ -1,4 +1,4 @@
-"""Stage 3 - the tool model.
+"""Stage 4 - the tool model.
 
 Everything here is expressed in the tool frame, which is the cube frame of
 `marker_cube.py` (origin at the cube centre).
@@ -30,23 +30,25 @@ WHITE, BLACK, STEEL, RED = (235, 235, 235), (25, 25, 25), (150, 150, 155), (200,
 
 @dataclass
 class TipCalibration:
+    """The tip found by `calibrate_tip`, and how well the frames agreed on it."""
     tip: np.ndarray              # tip position, tool frame, metres
     contact_frames: int          # frames that agreed the tip was on the canvas
-    frames: int
+    frames: int                  # frames with a tool pose that the calibration looked at
     residual_rms_m: float        # tip height spread over the contact frames
     split_half_gap_m: float      # tip from first half vs second half of the recording
 
 
 @dataclass
 class Handle:
+    """The red handle as a cylinder, in the tool frame, metres."""
     start: np.ndarray            # end nearer the cube, tool frame
     end: np.ndarray              # end nearer the tip
     radius_m: float
-    direction_spread_deg: float  # frame-to-frame agreement of the measured axis
 
 
 @dataclass
 class ToolModel:
+    """What is known about the tool, all in the tool frame."""
     cube: MarkerCube
     tip_calibration: TipCalibration
     handle: Handle | None
@@ -63,7 +65,9 @@ def _contact_tip(T_canvas_tool: np.ndarray, band_m: float, trials: int, seed: in
     """Point p (tool frame) with canvas height ~0 in as many frames as possible.
 
     Height of p in frame i is a_i @ p + b_i, with a_i the canvas normal seen from
-    the tool and b_i the height of the tool origin."""
+    the tool and b_i the height of the tool origin. Found by RANSAC: solve for p from 3 random
+    frames, keep the p most frames agree with (within `band_m`), then least squares on those.
+    Returns (p, which frames agree, height of p in every frame)."""
     a, b = T_canvas_tool[:, 2, :3], T_canvas_tool[:, 2, 3]
     rng = np.random.default_rng(seed)
     best_count, inliers = -1, None
@@ -87,7 +91,8 @@ def _contact_tip(T_canvas_tool: np.ndarray, band_m: float, trials: int, seed: in
 
 
 def calibrate_tip(T_canvas_tool: np.ndarray, band_m: float = 0.002, trials: int = 4000) -> TipCalibration:
-    """`T_canvas_tool`: (N, 4, 4) tool poses in the canvas frame (valid frames only)."""
+    """The tip in the tool frame, from (N, 4, 4) tool poses in the canvas frame (no NaN).
+    Fitted a second time on each half of the recording to show how repeatable it is."""
     tip, inliers, heights = _contact_tip(T_canvas_tool, band_m, trials, seed=0)
     half = len(T_canvas_tool) // 2
     first = _contact_tip(T_canvas_tool[:half], band_m, trials, seed=1)[0]
@@ -101,6 +106,7 @@ def calibrate_tip(T_canvas_tool: np.ndarray, band_m: float = 0.002, trials: int 
 # ------------------------------------------------------------- handle ---------
 
 def red_mask(rgb: np.ndarray) -> np.ndarray:
+    """(H, W) mask, 1 on strongly red pixels (the handle); specks are removed."""
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     red = ((hsv[..., 0] < 8) | (hsv[..., 0] > 172)) & (hsv[..., 1] > 130) & (hsv[..., 2] > 90)
     return cv2.morphologyEx(red.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
@@ -130,7 +136,8 @@ def _handle_line(frame, T_tool_cam):
 
 
 def measure_handle(recording, T_cam_tool: dict[int, np.ndarray], max_frames: int = 120) -> Handle | None:
-    """`T_cam_tool`: frame index -> trusted tool pose (use multi-face frames)."""
+    """The handle as a segment in the tool frame, from up to `max_frames` frames, or None
+    if it is seen too rarely. `T_cam_tool`: frame index -> trusted tool pose (use multi-face frames)."""
     indices = sorted(T_cam_tool)
     indices = indices[:: max(1, len(indices) // max_frames)]
     directions, anchors, extents = [], [], []
@@ -151,9 +158,7 @@ def measure_handle(recording, T_cam_tool: dict[int, np.ndarray], max_frames: int
     extents = np.array(extents)
     # Fingers hide part of the handle, so take the widest extent seen (robustly).
     start, end = np.percentile(extents[:, 0], 10), np.percentile(extents[:, 1], 90)
-    spread = np.degrees(np.arccos(np.clip(directions @ axis, -1, 1)))
-    return Handle(anchor + start * axis, anchor + end * axis, radius_m=0.0055,
-                  direction_spread_deg=float(np.median(spread)))
+    return Handle(anchor + start * axis, anchor + end * axis, radius_m=0.0055)
 
 
 # --------------------------------------------------------------- mesh ---------
@@ -162,15 +167,17 @@ class _MeshBuilder:
     """Flat-colored quads; every quad owns its vertices so colors stay crisp."""
 
     def __init__(self):
-        self.vertices, self.colors, self.faces = [], [], []
+        self.vertices, self.colors, self.faces = [], [], []   # points (3,), RGB per vertex, vertex index triples
 
     def quad(self, corners, color):
+        """Add a flat four-cornered face (as two triangles)."""
         base = len(self.vertices)
         self.vertices.extend(corners)
         self.colors.extend([color] * 4)
         self.faces.extend([(base, base + 1, base + 2), (base, base + 2, base + 3)])
 
     def stick(self, start, end, radius, color, sides=10):
+        """Add a cylinder from `start` to `end`, approximated by `sides` flat faces."""
         axis = (end - start) / np.linalg.norm(end - start)
         u = np.cross(axis, [1, 0, 0] if abs(axis[0]) < 0.9 else [0, 1, 0])
         u /= np.linalg.norm(u)
@@ -180,6 +187,7 @@ class _MeshBuilder:
             self.quad([start + a, start + b, end + b, end + a], color)
 
     def write_ply(self, path: Path):
+        """Save the mesh as a text .ply file (a common mesh format, which FoundationPose reads)."""
         lines = ["ply", "format ascii 1.0", f"element vertex {len(self.vertices)}",
                  "property float x", "property float y", "property float z",
                  "property uchar red", "property uchar green", "property uchar blue",
@@ -195,6 +203,7 @@ class _MeshBuilder:
 
 
 def _add_cube(mesh: _MeshBuilder, cube: MarkerCube, dictionary: str):
+    """Add the cube: six white faces, and on each calibrated face its marker, one black quad per dark cell."""
     half, m = cube.cube_side_m / 2, cube.marker_side_m
     aruco = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, dictionary))
     cells = aruco.markerSize + 2                          # pattern plus its black border
@@ -211,6 +220,7 @@ def _add_cube(mesh: _MeshBuilder, cube: MarkerCube, dictionary: str):
                 T = geo.make_pose(np.stack([x, np.cross(normal, x), normal], 1), half * normal)
 
             def on_face(x, y, lift=0.0):
+                """A point of this face, given in the face's own x, y, in the tool frame."""
                 return geo.transform(T, np.array([x, y, lift]))
 
             mesh.quad([on_face(-half, -half), on_face(half, -half), on_face(half, half), on_face(-half, half)], WHITE)
@@ -246,7 +256,7 @@ def build_mesh(tool: ToolModel, dictionary: str, parts: str = "tool") -> _MeshBu
 def silhouette(mesh: _MeshBuilder, T_cam_tool: np.ndarray, K: np.ndarray, shape, grow_px: int = 3) -> np.ndarray:
     """Image mask of the mesh at a pose (used as FoundationPose's first-frame mask)."""
     mask = np.zeros(shape, np.uint8)
-    pixels = geo.project(geo.transform(T_cam_tool, mesh.triangles()), K)
+    pixels = geo.project(mesh.triangles(), K, T_cam_tool)
     for triangle in np.round(pixels).astype(np.int32):
         cv2.fillConvexPoly(mask, triangle, 255)
     return cv2.dilate(mask, np.ones((2 * grow_px + 1,) * 2, np.uint8))

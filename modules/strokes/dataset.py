@@ -13,7 +13,7 @@ A sample holds:
     what the canvas looked like     canvas_before_rgb, canvas_after_rgb, mark (this stroke's pixels)
     what the tool did, per frame    time_s, tip_m, tip_smooth_m, T_canvas_tip, tip_quat_xyzw, T_canvas_tool,
                                     tilt_deg, heading_deg, contact, valid, mark_distance_mm
-                                    (mark_distance_mm: tip to this stroke's marks along the canvas; small = well aligned)
+                                    (mark_distance_mm: tip to this stroke's marks along the canvas; small = aligned)
                                     (T_canvas_tip / tip_quat_xyzw: the tip's orientation, see pose/trajectory.py)
     summary                         index, start_s, end_s, centre_mm, extent_mm, cut_depth_mm, groove_height_mm,
                                     surface_height_mm, tip_distance_mm, tip_distance_max_mm, estimators_disagree
@@ -26,8 +26,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-PER_FRAME = ("time_s", "frame_number", "valid", "T_canvas_tool", "T_canvas_tip", "tip_quat_xyzw", "tip_m", "tip_smooth_m",
-             "tilt_deg", "heading_deg", "contact", "mark_distance_mm")
+PER_FRAME = ("time_s", "frame_number", "valid", "T_canvas_tool", "T_canvas_tip", "tip_quat_xyzw", "tip_m",
+             "tip_smooth_m", "tilt_deg", "heading_deg", "contact", "mark_distance_mm")
 PER_STROKE = ("index", "start_frame", "end_frame", "start_s", "end_s", "centre_mm", "extent_mm", "cut_depth_mm",
               "groove_height_mm", "surface_height_mm", "tip_distance_mm", "tip_distance_max_mm", "estimators_disagree")
 
@@ -55,8 +55,8 @@ def load_strokes(pose_dir: str, estimator: str = "foundation_pose") -> list[dict
         frames = slice(int(strokes["start_frame"][i]), int(strokes["end_frame"][i]) + 1)
         sample = {name: strokes[name][i] for name in PER_STROKE}
         sample.update({name: trajectory[name][frames] for name in PER_FRAME})
-        before, after = (canvas_state(strokes["canvas_clean_rgb"], strokes["canvas_finished_rgb"], strokes["stroke_map"], done)
-                         for done in (index - 1, index))
+        before, after = (canvas_state(strokes["canvas_clean_rgb"], strokes["canvas_finished_rgb"],
+                                      strokes["stroke_map"], done) for done in (index - 1, index))
         sample.update(canvas_before_rgb=before, canvas_after_rgb=after, mark=strokes["stroke_map"] == index,
                       map_mm_per_px=strokes["map_mm_per_px"], estimator=estimator)
         samples.append(sample)

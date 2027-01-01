@@ -1,11 +1,16 @@
 """One estimate of the tool and its tip from everything that is known: a factor-graph smoother (GTSAM).
 
+A factor graph is a list of unknowns and a list of factors. A factor is one piece of knowledge about a few
+unknowns, with its uncertainty ("the pose in frame k was measured as Z, give or take sigma"). Solving the graph
+finds the values that agree best with all factors at once (least squares); the marginals of the solved graph
+say how uncertain each unknown still is (its covariance).
+
 Unknowns
-    per frame    the tool pose in the canvas frame (SE(3)) and its velocity
+    per frame    the tool pose in the canvas frame (position and orientation) and its velocity
     once         the tip, as a point of the tool frame
                  the tilt of the clay surface about the middle of the work area (z = 0 is not exactly the clay)
-                 per extra estimator, its tool frame in the first estimator's tool frame (a fixed SE(3) offset)
-    latent       per frame, whether the tip is carving
+                 per extra estimator, its tool frame in the first estimator's tool frame (a fixed pose offset)
+    latent       per frame, whether the tip is carving (not solved for directly: a probability, see step 2)
 
 What is known, each with its uncertainty (where each number comes from is in brackets)
     motion       the tool has no reason to change velocity: white-noise acceleration between frames, using the
@@ -13,18 +18,19 @@ What is known, each with its uncertainty (where each number comes from is in bra
     estimators   each measures the tool pose, times its offset. Gaussian core [size: from the stream's own
                  frame-to-frame jitter, `stream_noise`] with heavy tails (Cauchy loss), so a pose that disagrees
                  with everything else loses its weight by itself
-    calibration  the tip is near where the tool calibration put it [config.tip_in_tool_m, tip_sigma_m]
-    carving      while carving, the tip is on the clay surface [within config.cut_depth_m] and on the centre
-                 line of a mark, neither beside it nor beyond its ends [groove spread: from the mark pixels]
+    calibration  the tip is near where the tool calibration put it [SmootherConfig.tip_sigma_m]
+    carving      while carving, the tip is on the clay surface [within SmootherConfig.cut_depth_m] and on the
+                 centre line of a mark, neither beside it nor beyond its ends [groove spread: from the mark pixels]
     marks        every piece of every mark was carved: the carving path passes over it [same groove spread]
 
 The last two are the two directions of comparing the canvas the trajectory would carve with the canvas that
 was observed: a carved groove needs a mark under it, and a mark needs a carved groove over it.
 
 How it is solved
-    1  Motion + estimators only (Gauss-Newton on the GTSAM graph; with the Cauchy loss this is iteratively
-       reweighted least squares). The robust cost has one minimum per "which estimator to believe where", so it
-       is started once from each estimator and the lowest cost is kept. Pose covariances are kept too.
+    1  Motion + estimators only (Gauss-Newton on the GTSAM graph: solve a straight-line approximation of the
+       problem, move there, repeat; with the Cauchy loss this is iteratively reweighted least squares). The
+       robust cost has one minimum per "which estimator to believe where", so it is started once from each
+       estimator and the lowest cost is kept. Pose covariances are kept too.
     2  Passes until the carving probabilities stop changing:
        E  carving probability per frame: is the tip, as step 1 places it (with its covariance and that of the
           tip point), on the surface and on a mark? Against "anywhere", with the share of carving frames inside
@@ -40,7 +46,8 @@ Canvas frame: x, y along the canvas, z out of the clay. Units: metres, radians, 
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from typing import NamedTuple
 
 import gtsam
 import numpy as np
@@ -48,17 +55,17 @@ from gtsam import Pose3
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
-X = lambda k: gtsam.symbol("x", k)            # tool pose in the canvas frame, frame k
-V = lambda k: gtsam.symbol("v", k)            # its velocity (rad/s, m/s, tool frame)
-O = lambda j: gtsam.symbol("o", j)            # tool frame of estimator j in the tool frame of estimator 0
-TIP, TILT = gtsam.symbol("p", 0), gtsam.symbol("s", 0)
-CAUCHY = 2.3849                               # Cauchy loss scale with 95 % efficiency on Gaussian data (textbook)
+from strokes.grooves import Groove, mark_lines
+
+from . import geometry as geo
+from .smoother_graph import (CAUCHY, O, TILT, TIP, V, X, carving_error, measurement_error, optimize, robust,
+                             tip_at_error, tip_of, tips)
 
 
 @dataclass
 class SmootherConfig:
-    tip_in_tool_m: np.ndarray             # the tip in the tool frame, from the tool calibration
-    tip_sigma_m: float = 0.005            # how well the calibration knows it (its refits moved it 2-5 mm)
+    """Settings of the smoother; the same for every recording."""
+    tip_sigma_m: float = 0.005            # how well the calibration knows the tip (its refits moved it 2-5 mm)
     cut_depth_m: float = 0.001            # while carving the tip is within this of the surface (measured cut depth)
     # Solver settings.
     passes: int = 25                      # carving passes at most
@@ -69,184 +76,101 @@ class SmootherConfig:
 
 @dataclass
 class Smoothed:
+    """The smoother's result, for the N frames of a recording; NaN on frames that are not estimated."""
     T_canvas_tool: np.ndarray             # (N, 4, 4) tool pose, in the tool frame of the first estimator
     tip_m: np.ndarray                     # (N, 3) tip in the canvas frame
     tip_cov: np.ndarray                   # (N, 3, 3) its covariance, m^2
     contact: np.ndarray                   # (N,) probability that the tip is carving
     weights: dict[str, np.ndarray]        # per estimator (N,): 1 = measurement fully trusted, 0 = ignored or missing
     tip_in_tool_m: np.ndarray             # (3,) the tip in the tool frame
-    params: dict = field(default_factory=dict)   # every number estimated from the recording
+    surface_tilt: np.ndarray              # (2,) slope of the clay surface along x and y (metres per metre)...
+    surface_centre_m: np.ndarray          # (2,) ...about this point of the canvas, where the surface is z = 0
+    noise: dict[str, np.ndarray]          # per estimator (2,): its measurement noise, rad and m
+
+
+class Clay(NamedTuple):
+    """What a carving tip has to agree with."""
+    grooves: dict[int, Groove]            # per stroke that left marks, its centre line (strokes/grooves.py)
+    groove_sigma: float                   # spread of the mark pixels about their centre line, metres
+    centre_xy: np.ndarray                 # (2,) the surface is z = tilt . (xy - centre_xy)
+    variance: np.ndarray                  # (3,) of a carving tip, m^2: height, across the groove, beyond its ends
 
 
 def smooth(times: np.ndarray, measurements: dict[str, np.ndarray], stroke_id: np.ndarray,
-           marks: dict[int, np.ndarray], config: SmootherConfig, params: dict | None = None) -> Smoothed:
-    """`measurements`: per estimator, (N, 4, 4) tool poses in the canvas frame, NaN where missing (any number
-    of estimators; the first one's tool frame is the one the result is in).
-    `stroke_id`: per frame, the stroke whose mark is appearing, 0 if none. `marks`: per stroke, (n, 2) canvas
-    positions of its mark pixels in millimetres. `params`: noise numbers from another recording of the same
-    setup (`Smoothed.params`), to use instead of estimating them here."""
-    names = list(measurements)
-    measured = np.nonzero(np.any([np.isfinite(T[:, 0, 0]) for T in measurements.values()], 0))[0]
-    span = slice(measured[0], measured[-1] + 1)
-    times, stroke_id, all_frames = times[span], stroke_id[span], len(times)
+           marks: dict[int, np.ndarray], tip_in_tool_m: np.ndarray, config: SmootherConfig | None = None) -> Smoothed:
+    """Estimate the tool pose, the tip and the carving probability in every frame (see the module docstring).
+
+    times          (N,) frame times, seconds
+    measurements   per estimator, (N, 4, 4) tool poses in the canvas frame, NaN where missing. Any number of
+                   estimators; the result is in the tool frame of the first one
+    stroke_id      (N,) the stroke whose mark is appearing in each frame, 0 if none
+    marks          per stroke, (n, 2) canvas positions of its mark pixels, millimetres
+    tip_in_tool_m  (3,) the tip in the tool frame, from the tool calibration
+    """
+    config = config or SmootherConfig()
+    solver = (config.gauss_newton_iterations, config.cost_tolerance)
+    names, all_frames = list(measurements), len(times)
+    measured = np.nonzero(np.any([geo.has_pose(T) for T in measurements.values()], 0))[0]
+    span = slice(measured[0], measured[-1] + 1)           # the frames that are estimated
+    times, stroke_id = times[span], stroke_id[span]
     measurements = {name: T[span] for name, T in measurements.items()}
-    n, tip0 = len(times), np.asarray(config.tip_in_tool_m, float)
-    seen = {name: np.isfinite(T[:, 0, 0]) for name, T in measurements.items()}
+    n, tip0 = len(times), np.asarray(tip_in_tool_m, float)
 
-    # ---- numbers from the recording ------------------------------------------------------------------
-    est = dict(params or {})
-    if not params:
-        noise = {name: stream_noise(times, T) for name, T in measurements.items()}
-        est["sigma"] = {name: noise[name][0].tolist() for name in names}              # rad, m per estimator
-        est["q"] = np.min([noise[name][1] for name in names], 0).tolist()             # every stream sees the motion
-    lines, groove_sigma = mark_lines(marks)                                           # plus its own errors: take the least
-    est["mark_sigma"] = groove_sigma
-    acceleration = np.repeat(est["q"], 3) ** 2
-    models = {name: gtsam.noiseModel.Diagonal.Sigmas(np.repeat(est["sigma"][name], 3)) for name in names}
-    cauchy = lambda model: gtsam.noiseModel.Robust.Create(                            # on the RMS of the residuals
-        gtsam.noiseModel.mEstimator.Cauchy.Create(CAUCHY * np.sqrt(model.dim())), model)
-    offset0 = {}                                       # first guess of each estimator's offset: its typical difference
-    for name in names[1:]:
-        both = seen[names[0]] & seen[name]
-        D = np.linalg.inv(measurements[names[0]][both]) @ measurements[name][both]
-        T = np.eye(4)
-        T[:3, :3], T[:3, 3] = Rotation.from_matrix(D[:, :3, :3]).mean().as_matrix(), np.median(D[:, :3, 3], 0)
-        offset0[name] = Pose3(T)
+    # Numbers measured from the recording itself. Every pose stream sees the tool's motion plus its own
+    # errors, so the smallest acceleration noise among them is the nearest to the motion's.
+    noise = {name: stream_noise(times, T) for name, T in measurements.items()}
+    models = {name: gtsam.noiseModel.Diagonal.Sigmas(np.repeat(noise[name][0], 3)) for name in names}
+    acceleration = np.repeat(np.min([noise[name][1] for name in names], 0), 3) ** 2
+    grooves, groove_sigma = mark_lines(marks)
 
-    # ---- 1. motion + estimators ----------------------------------------------------------------------
-    base = gtsam.NonlinearFactorGraph()
-    for k in range(n - 1):
-        base.add(gtsam.WnoaMotionFactorPose3(gtsam.StateData(X(k), V(k), times[k]),
-                                             gtsam.StateData(X(k + 1), V(k + 1), times[k + 1]), acceleration))
-    for j, name in enumerate(names):
-        for k in np.nonzero(seen[name])[0]:
-            Z = Pose3(measurements[name][k])
-            base.add(gtsam.PriorFactorPose3(X(k), Z, cauchy(models[name])) if j == 0 else
-                     gtsam.CustomFactor(cauchy(models[name]), [X(k), O(j)], _measurement(k, j, Z.inverse())))
-
-    def start(first):
-        """Every frame at the nearest measured pose, estimator `first` preferred."""
-        values = gtsam.Values()
-        for k in range(n):
-            nearest = measured[np.abs(measured - span.start - k).argmin()] - span.start
-            name = first if seen[first][nearest] else next(name for name in names if seen[name][nearest])
-            pose = Pose3(measurements[name][nearest])
-            values.insert(X(k), pose if name == names[0] else pose.compose(offset0[name].inverse()))
-            values.insert(V(k), np.zeros(6))
-        for j, name in enumerate(names[1:], 1):
-            values.insert(O(j), offset0[name])
-        return values
-
-    values = min((_optimize(base, start(name), config) for name in names), key=base.error)
+    # 1. Motion + estimators: started from each estimator, lowest cost kept.
+    offsets = _first_offsets(measurements)
+    base = _pose_graph(times, measurements, models, acceleration)
+    values = min((optimize(base, _start(measurements, offsets, first), *solver) for first in names), key=base.error)
     marginals = gtsam.Marginals(base, values)
     free_pose = [values.atPose3(X(k)) for k in range(n)]
     free_cov = np.stack([marginals.marginalCovariance(X(k)) for k in range(n)])
-    free_tip = np.array([pose.transformFrom(tip0) for pose in free_pose])
 
-    # ---- 2. carving: tip, surface tilt, contact ------------------------------------------------------
-    centre_xy = np.median(free_tip[:, :2], 0)          # the surface tilts about the middle of the work area
-    # Which stroke a frame could be carving: the one whose window it is in or that ended last, or the next.
-    # Windows start late (the hand hides the fresh mark), so where both have marks the nearer mark decides.
-    in_window = np.nonzero(stroke_id > 0)[0]
-    if len(in_window):
-        pick = lambda side, limit: stroke_id[in_window[np.clip(np.searchsorted(in_window, np.arange(n), side) - limit, 0, len(in_window) - 1)]]
-        last, following = pick("right", 1), pick("left", 0)
-        by_time = stroke_id[in_window[np.abs(times[in_window][:, None] - times[None]).argmin(0)]]
-    else:
-        last = following = by_time = np.zeros(n, int)
-    both_marked = np.isin(last, list(lines)) & np.isin(following, list(lines))
-
+    # 2. Carving: the tip point and the surface tilt join the unknowns; E and M passes.
+    centre_xy = np.median([pose.transformFrom(tip0)[:2] for pose in free_pose], 0)   # the middle of the work area
+    clay = Clay(grooves, groove_sigma, centre_xy, np.array([config.cut_depth_m, groove_sigma, groove_sigma]) ** 2)
+    candidates = _candidate_strokes(times, stroke_id)
     values.insert(TIP, tip0)
     values.insert(TILT, np.zeros(2))
     base.add(gtsam.PriorFactorPoint3(TIP, tip0, gtsam.noiseModel.Isotropic.Sigma(3, config.tip_sigma_m)))
-    base.add(gtsam.PriorFactorVector(TILT, np.zeros(2), gtsam.noiseModel.Isotropic.Sigma(2, 0.1)))   # weak: keeps it defined
-    carving_var = np.array([config.cut_depth_m, groove_sigma, groove_sigma]) ** 2     # height, across, beyond the end
+    base.add(gtsam.PriorFactorVector(TILT, np.zeros(2), gtsam.noiseModel.Isotropic.Sigma(2, 0.1)))  # weak: keeps it set
+    inside = stroke_id > 0                                # frames inside a stroke window
     prior, contact, tip_cov, graph = np.full(n, 0.5), np.zeros(n), config.tip_sigma_m ** 2 * np.eye(3), base
-    for passes in range(1, config.passes + 1):
-        # E: where step 1 puts the tip, and how far that is from "on the surface, on a mark".
+    for _ in range(config.passes):
         tip_in_tool, tilt = values.atPoint3(TIP), values.atVector(TILT)
-        tip, cov = np.empty((n, 3)), np.empty((n, 3, 3))
-        for k, pose in enumerate(free_pose):
-            Hp, Ht = np.zeros((3, 6), order="F"), np.zeros((3, 3), order="F")
-            tip[k] = pose.transformFrom(tip_in_tool, Hp, Ht)
-            cov[k] = Hp @ free_cov[k] @ Hp.T + Ht @ tip_cov @ Ht.T
-        to_line = {index: line[0].query(tip[:, :2])[0] for index, line in lines.items()}
-        distance = lambda strokes: np.array([to_line[s][k] if s in to_line else np.inf for k, s in enumerate(strokes)])
-        stroke = np.where(both_marked, np.where(distance(last) <= distance(following), last, following), by_time)
-        marked = np.isin(stroke, list(lines))
-        rows, miss = np.zeros((n, 3, 3)), np.zeros((n, 3))
-        rows[:, 0] = [-tilt[0], -tilt[1], 1.0]
-        miss[:, 0] = tip[:, 2] - (tip[:, :2] - centre_xy) @ tilt
-        for index, (tree, centre, across, along) in lines.items():
-            frames = np.nonzero(stroke == index)[0]
-            i = tree.query(tip[frames, :2])[1]
-            ahead = ((tip[frames, :2] - centre[i]) * along[i]).sum(1)
-            miss[frames, 1] = ((tip[frames, :2] - centre[i]) * across[i]).sum(1)
-            miss[frames, 2] = ahead - np.clip(ahead, -groove_sigma, groove_sigma)
-            rows[frames, 1, :2], rows[frames, 2, :2] = across[i], along[i]
-        on, off = prior.copy(), 1 - prior
-        for use, d in ((marked, 3), (~marked, 1)):     # without marks to go by, the height alone
-            if use.any():
-                S = (rows[use] @ cov[use] @ rows[use].transpose(0, 2, 1))[:, :d, :d] + np.diag(carving_var[:d])
-                on[use] *= np.exp(-0.5 * np.einsum("ni,nij,nj->n", miss[use, :d], np.linalg.inv(S), miss[use, :d])) \
-                    / np.sqrt((2 * np.pi) ** d * np.linalg.det(S))
-                off[use] /= np.prod(np.ptp(miss[use, :d], axis=0))     # not carving: anywhere in the range seen
-        before, contact = contact, on / (on + off)
-        inside = stroke_id > 0                         # share of carving frames inside / outside the stroke windows
-        prior = np.clip(np.where(inside, contact[inside].mean() if inside.any() else 0, contact[~inside].mean()), 1e-3, 1 - 1e-3)
-
-        # M: carving factors by their probability, mark-coverage factors, then everything together.
-        graph = gtsam.NonlinearFactorGraph(base)
-        for k in np.nonzero(contact > 1e-3)[0]:
-            d = 3 if marked[k] else 1
-            graph.add(gtsam.CustomFactor(gtsam.noiseModel.Diagonal.Sigmas(np.sqrt(carving_var[:d] / contact[k])),
-                                         [X(k), TIP, TILT], _carving(k, centre_xy, groove_sigma, *(lines[stroke[k]] if marked[k] else ()))))
+        tip, cov = _free_tips(free_pose, free_cov, tip_in_tool, tip_cov)
+        stroke = _carved_stroke(tip[:, :2], candidates, grooves)
+        before, contact = contact, _carving_probability(tip, cov, stroke, tilt, prior, clay)            # E
+        share = np.where(inside, contact[inside].mean() if inside.any() else 0, contact[~inside].mean())
+        prior = np.clip(share, 1e-3, 1 - 1e-3)
         path = np.array([values.atPose3(X(k)).transformFrom(tip_in_tool)[:2] for k in range(n)])
-        for index, (_, centre, _, _) in lines.items():
-            frames = np.nonzero((stroke == index) & (contact > 0.5))[0]
-            if len(frames) < 2:
-                continue
-            pieces = np.unique(np.round(centre / groove_sigma), axis=0) * groove_sigma    # one piece per groove sigma
-            for piece, k in zip(pieces, frames[cKDTree(path[frames]).query(pieces)[1]]):
-                back, forth = (k - 1 if k - 1 in frames else k), (k + 1 if k + 1 in frames else k)
-                along = (path[forth] - path[back]) / max(np.linalg.norm(path[forth] - path[back]), 1e-9)
-                ahead = (piece - path[k]) @ along
-                if (ahead > 0 and forth != k) or (ahead < 0 and back != k):
-                    rows_k = np.array([[-along[1], along[0], 0.0]])      # beside the path: distance across it
-                else:
-                    rows_k = np.eye(3)[:2]                               # the path ends short of it: all of the distance
-                graph.add(gtsam.CustomFactor(cauchy(gtsam.noiseModel.Isotropic.Sigma(len(rows_k), groove_sigma)),
-                                             [X(k), TIP], _tip_at(k, rows_k, rows_k[:, :2] @ piece)))
-        values = _optimize(graph, values, config)
+        graph = _carving_graph(base, path, contact, stroke, clay)                                       # M
+        values = optimize(graph, values, *solver)
         tip_cov = gtsam.Marginals(graph, values).marginalCovariance(TIP)
         if np.abs(contact - before).max() < config.contact_tolerance:
             break
 
-    # ---- 3. results ------------------------------------------------------------------------------------
-    tip, cov = _tips(graph, values, n)
-    weights = {}
-    for j, name in enumerate(names):
-        weights[name] = np.zeros(n)
-        for k in np.nonzero(seen[name])[0]:
-            predicted = values.atPose3(X(k)) if j == 0 else values.atPose3(X(k)).compose(values.atPose3(O(j)))
-            r = models[name].whiten(Pose3(measurements[name][k]).localCoordinates(predicted))
-            weights[name][k] = 1 / (1 + (r @ r) / (6 * CAUCHY ** 2))
-    est.update(surface_tilt=values.atVector(TILT).tolist(), surface_centre_m=centre_xy.tolist(),
-               contact_prior=[float(prior[inside].max(initial=0)), float(prior[~inside].max(initial=0))],
-               offsets={names[j]: Pose3.Logmap(values.atPose3(O(j))).tolist() for j in range(1, len(names))},
-               tip_sigma_mm=(np.sqrt(np.diag(tip_cov)) * 1e3).tolist(), passes=passes,
-               free_tip_m=_pad(np.array([pose.transformFrom(values.atPoint3(TIP)) for pose in free_pose]), span, all_frames))
+    # 3. Results, put back on all frames of the recording.
+    tip, cov = tips(graph, values, n)
+    weights = _weights(values, measurements, models)
     T = np.stack([values.atPose3(X(k)).matrix() for k in range(n)])
     return Smoothed(_pad(T, span, all_frames), _pad(tip, span, all_frames), _pad(cov, span, all_frames),
-                    _pad(contact, span, all_frames, 0.0), {name: _pad(w, span, all_frames, 0.0) for name, w in weights.items()},
-                    values.atPoint3(TIP), est)
+                    _pad(contact, span, all_frames, 0.0),
+                    {name: _pad(weight, span, all_frames, 0.0) for name, weight in weights.items()},
+                    values.atPoint3(TIP), values.atVector(TILT), centre_xy, {name: noise[name][0] for name in names})
 
 
 def stream_noise(times: np.ndarray, T: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """White measurement noise (rad, m) and acceleration noise density (rad, m per s^2 per sqrt(Hz)) of one
     pose stream, from how much it zigzags: the second difference x[k-h] - 2 x[k] + x[k+h] has variance
     6 sigma^2 from white noise at any spacing h, plus (2/3) q^2 (h dt)^3 from white-noise acceleration.
-    Two spacings (1 and 2 frames, evenly spaced triples only) give both; robust scale (MAD) throughout."""
+    Two spacings (1 and 2 frames, evenly spaced triples only) give both. Spreads are measured robustly:
+    1.4826 x the median absolute value (MAD), which outliers do not inflate."""
     rotation = Rotation.from_matrix(np.where(np.isfinite(T[:, :1, :1]), T[:, :3, :3], np.eye(3)))
     dt = np.median(np.diff(times))
     variance = []
@@ -263,118 +187,158 @@ def stream_noise(times: np.ndarray, T: np.ndarray) -> tuple[np.ndarray, np.ndarr
     return sigma, q
 
 
-def mark_lines(marks: dict[int, np.ndarray], shifts: int = 5) -> tuple[dict, float]:
-    """Per stroke, the centre line of its groove as a dense set of points: (KD-tree, points, direction across
-    the groove at each, direction along it).
-    Mark pixels are moved to the mean of the pixels around them a few times (mean shift), which collects them
-    on the centre line. "Around" is one groove width, itself measured: a uniform band of width w has standard
-    deviation w / sqrt(12) across. Also returns that standard deviation (metres), over all strokes."""
-    lines, spreads = {}, []
-    for index, points in marks.items():
-        if len(points) < 3:
-            continue
-        points = points * 1e-3
-        tree = cKDTree(points)
-        radius = np.sqrt(12 * np.linalg.eigvalsh(np.cov(points.T))[0])      # first guess of the width: the whole stroke's
-        for _ in range(2):
-            centre = points.copy()
-            for _ in range(shifts):
-                centre = np.array([points[members].mean(0) for members in tree.query_ball_point(centre, radius)])
-            across, spread = np.empty_like(points), np.empty(len(points))
-            for i, members in enumerate(tree.query_ball_point(centre, radius)):
-                s, vt = np.linalg.svd(points[members] - centre[i], full_matrices=False)[1:]
-                across[i], spread[i] = vt[-1], s[-1] / np.sqrt(len(members))
-            radius = np.sqrt(12) * np.median(spread)
-        lines[index] = (cKDTree(centre), centre, across, across[:, ::-1] * [-1, 1])
-        spreads.append(spread)
-    return lines, (float(np.median(np.concatenate(spreads))) if spreads else np.nan)
+# ---- step 1: motion + estimators --------------------------------------------------------------------
+
+def _first_offsets(measurements: dict[str, np.ndarray]) -> dict[str, Pose3]:
+    """First guess of each extra estimator's tool frame in the first estimator's: their typical difference."""
+    (_, T_first), *others = measurements.items()
+    offsets = {}
+    for name, T in others:
+        both = geo.has_pose(T_first) & geo.has_pose(T)
+        D = np.linalg.inv(T_first[both]) @ T[both]
+        offsets[name] = Pose3(geo.make_pose(Rotation.from_matrix(D[:, :3, :3]).mean().as_matrix(),
+                                            np.median(D[:, :3, 3], 0)))
+    return offsets
 
 
-def _optimize(graph, values, config):
-    """Gauss-Newton on GTSAM's linearisation (with robust noise models: iteratively reweighted least squares).
-    GTSAM's own optimizer classes take the same steps but ~30x slower here, because of how they call the
-    Python factors (measured: 1.8 s against 0.06 s per iteration)."""
-    cost = graph.error(values)
-    for _ in range(config.gauss_newton_iterations):
-        values = values.retract(graph.linearize(values).optimize())
-        cost, before = graph.error(values), cost
-        if abs(before - cost) < config.cost_tolerance * before:
-            break
+def _pose_graph(times, measurements, models, acceleration) -> gtsam.NonlinearFactorGraph:
+    """Step 1's graph: a motion factor between neighbouring frames, and a factor per measured pose."""
+    graph = gtsam.NonlinearFactorGraph()
+    for k in range(len(times) - 1):
+        graph.add(gtsam.WnoaMotionFactorPose3(gtsam.StateData(X(k), V(k), times[k]),
+                                              gtsam.StateData(X(k + 1), V(k + 1), times[k + 1]), acceleration))
+    for j, (name, T) in enumerate(measurements.items()):
+        for k in np.nonzero(geo.has_pose(T))[0]:
+            Z = Pose3(T[k])
+            graph.add(gtsam.PriorFactorPose3(X(k), Z, robust(models[name])) if j == 0 else
+                      gtsam.CustomFactor(robust(models[name]), [X(k), O(j)], measurement_error(k, j, Z.inverse())))
+    return graph
+
+
+def _start(measurements, offsets, first: str) -> gtsam.Values:
+    """Starting values: every frame at the nearest measured pose, estimator `first` preferred; no velocity."""
+    names = list(measurements)
+    seen = {name: geo.has_pose(T) for name, T in measurements.items()}
+    measured = np.nonzero(np.any(list(seen.values()), 0))[0]
+    values = gtsam.Values()
+    for k in range(len(seen[first])):
+        nearest = measured[np.abs(measured - k).argmin()]
+        name = first if seen[first][nearest] else next(name for name in names if seen[name][nearest])
+        pose = Pose3(measurements[name][nearest])
+        values.insert(X(k), pose if name == names[0] else pose.compose(offsets[name].inverse()))
+        values.insert(V(k), np.zeros(6))
+    for j, name in enumerate(names[1:], 1):
+        values.insert(O(j), offsets[name])
     return values
 
 
-def _measurement(k, j, Z_inverse):
-    """Estimator j sees the tool at (tool pose) * (its fixed offset)."""
-    def error(this, values, H):
-        offset = values.atPose3(O(j))
-        difference = Z_inverse.compose(values.atPose3(X(k)).compose(offset))
-        if H is None:
-            return Pose3.Logmap(difference)
-        J = np.zeros((6, 6), order="F")
-        e = Pose3.Logmap(difference, J)
-        H[0], H[1] = J @ offset.inverse().AdjointMap(), J
-        return e
-    return error
+# ---- step 2: carving --------------------------------------------------------------------------------
 
-
-def _tip_at(k, rows, target):
-    """rows . (tip of frame k in the canvas frame) - target."""
-    def error(this, values, H):
-        Hp, Ht = np.zeros((3, 6), order="F"), np.zeros((3, 3), order="F")
-        point = values.atPose3(X(k)).transformFrom(values.atPoint3(TIP), Hp, Ht)
-        if H is not None:
-            H[0], H[1] = rows @ Hp, rows @ Ht
-        return rows @ point - target
-    return error
-
-
-def _carving(k, centre_xy, groove_sigma, tree=None, centre=None, across=None, along=None):
-    """While carving: height of the tip above the (slightly tilted) clay surface and, where the marks are
-    known, its distance from the groove's centre line: across it, and beyond where it ends."""
-    def error(this, values, H):
-        Hp, Ht = np.zeros((3, 6), order="F"), np.zeros((3, 3), order="F")
-        point = values.atPose3(X(k)).transformFrom(values.atPoint3(TIP), Hp, Ht)
-        tilt = values.atVector(TILT)
-        rows, miss, d_tilt = [[-tilt[0], -tilt[1], 1.0]], [point[2] - tilt @ (point[:2] - centre_xy)], [centre_xy - point[:2]]
-        if tree is not None:
-            i = tree.query(point[:2])[1]
-            ahead = along[i] @ (point[:2] - centre[i])
-            beyond = ahead - np.clip(ahead, -groove_sigma, groove_sigma)    # the next point of the line is nearer than this
-            rows += [[*across[i], 0.0], [*along[i] * (beyond != 0), 0.0]]
-            miss += [across[i] @ (point[:2] - centre[i]), beyond]
-            d_tilt += [np.zeros(2), np.zeros(2)]
-        if H is not None:
-            H[0], H[1], H[2] = np.array(rows) @ Hp, np.array(rows) @ Ht, np.array(d_tilt)
-        return np.array(miss)
-    return error
-
-
-def _tips(graph, values, n):
-    """Tip position per frame in the canvas frame, and its covariance. The tip depends on the pose of its
-    frame and on the tip point, which are correlated: cov = (pose part, given the tip point) + (tip point
-    part), with the sensitivity of each pose to the tip point from four extra linear solves. (GTSAM's joint
-    marginal of pose and tip point gives the same but takes ~45 ms per frame.)"""
-    tip_in_tool = values.atPoint3(TIP)
-    marginals, linear = gtsam.Marginals(graph, values), graph.linearize(values)
-    tip_cov = marginals.marginalCovariance(TIP)
-
-    def solve(tip_moved_by):
-        pinned = gtsam.GaussianFactorGraph()
-        pinned.push_back(linear)
-        pinned.add(gtsam.JacobianFactor(TIP, np.eye(3), tip_moved_by, gtsam.noiseModel.Constrained.All(3)))
-        return pinned.optimize()
-    still, moved = solve(np.zeros(3)), [solve(axis) for axis in np.eye(3)]
-    tip, cov = np.empty((n, 3)), np.empty((n, 3, 3))
-    for k in range(n):
-        Hp, Ht = np.zeros((3, 6), order="F"), np.zeros((3, 3), order="F")
-        tip[k] = values.atPose3(X(k)).transformFrom(tip_in_tool, Hp, Ht)
-        through_pose = Hp @ np.stack([m.at(X(k)) - still.at(X(k)) for m in moved], 1)      # d(tip) / d(tip point) via the pose
-        total = through_pose + Ht
-        cov[k] = Hp @ marginals.marginalCovariance(X(k)) @ Hp.T - through_pose @ tip_cov @ through_pose.T + total @ tip_cov @ total.T
+def _free_tips(free_pose, free_cov, tip_in_tool, tip_cov) -> tuple[np.ndarray, np.ndarray]:
+    """Where step 1 puts the tip in every frame, (n, 3), and how uncertain that is, (n, 3, 3): the
+    uncertainty of the pose and that of the tip point, each carried over to the tip."""
+    tip, cov = np.empty((len(free_pose), 3)), np.empty((len(free_pose), 3, 3))
+    for k, pose in enumerate(free_pose):
+        tip[k], d_pose, d_tip = tip_of(pose, tip_in_tool)
+        cov[k] = d_pose @ free_cov[k] @ d_pose.T + d_tip @ tip_cov @ d_tip.T
     return tip, cov
 
 
-def _pad(values, span, frames, fill=np.nan):
+def _candidate_strokes(times, stroke_id) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per frame, the strokes it could be carving: the one whose window it is in or that ended last, the
+    one whose window comes next, and the one whose window is nearest in time."""
+    n, in_window = len(times), np.nonzero(stroke_id > 0)[0]
+    if not len(in_window):
+        return (np.zeros(n, int),) * 3
+    at = lambda position: stroke_id[in_window[np.clip(position, 0, len(in_window) - 1)]]
+    last = at(np.searchsorted(in_window, np.arange(n), "right") - 1)
+    following = at(np.searchsorted(in_window, np.arange(n), "left"))
+    by_time = stroke_id[in_window[np.abs(times[in_window][:, None] - times[None]).argmin(0)]]
+    return last, following, by_time
+
+
+def _carved_stroke(tip_xy, candidates, grooves) -> np.ndarray:
+    """Per frame, the stroke the tip would be carving. Stroke windows start late (the hand hides the
+    fresh mark), so of the last and the next stroke it is the one whose groove is nearer to the tip;
+    if either of them left no marks, the stroke nearest in time."""
+    last, following, by_time = candidates
+    to_groove = {index: groove.tree.query(tip_xy)[0] for index, groove in grooves.items()}
+    distance = lambda strokes: np.array([to_groove[s][k] if s in to_groove else np.inf for k, s in enumerate(strokes)])
+    both_marked = np.isin(last, list(grooves)) & np.isin(following, list(grooves))
+    return np.where(both_marked, np.where(distance(last) <= distance(following), last, following), by_time)
+
+
+def _carving_probability(tip, cov, stroke, tilt, prior, clay: Clay) -> np.ndarray:
+    """E step: per frame, the probability that the tip is carving, given where step 1 puts it (`tip`, `cov`).
+    A carving tip misses "on the surface, on the centre line of its stroke's groove, not beyond its ends" only
+    by `clay.variance` plus its own uncertainty; a tip that is not carving can be anywhere in the range seen.
+    `prior`: (n,) probability of carving before looking at the tip."""
+    n, marked = len(tip), np.isin(stroke, list(clay.grooves))
+    miss, rows = np.zeros((n, 3)), np.zeros((n, 3, 3))            # the three misses, and their derivatives by the tip
+    miss[:, 0] = tip[:, 2] - (tip[:, :2] - clay.centre_xy) @ tilt
+    rows[:, 0] = [-tilt[0], -tilt[1], 1.0]
+    for index, (tree, centre, across, along) in clay.grooves.items():
+        frames = np.nonzero(stroke == index)[0]
+        i = tree.query(tip[frames, :2])[1]
+        ahead = ((tip[frames, :2] - centre[i]) * along[i]).sum(1)
+        miss[frames, 1] = ((tip[frames, :2] - centre[i]) * across[i]).sum(1)
+        miss[frames, 2] = ahead - np.clip(ahead, -clay.groove_sigma, clay.groove_sigma)
+        rows[frames, 1, :2], rows[frames, 2, :2] = across[i], along[i]
+    on, off = prior.copy(), 1 - prior
+    for use, d in ((marked, 3), (~marked, 1)):         # without marks to go by, the height alone
+        if use.any():
+            S = (rows[use] @ cov[use] @ rows[use].transpose(0, 2, 1))[:, :d, :d] + np.diag(clay.variance[:d])
+            on[use] *= np.exp(-0.5 * np.einsum("ni,nij,nj->n", miss[use, :d], np.linalg.inv(S), miss[use, :d])) \
+                / np.sqrt((2 * np.pi) ** d * np.linalg.det(S))
+            off[use] /= np.prod(np.ptp(miss[use, :d], axis=0))
+    return on / (on + off)
+
+
+def _carving_graph(base, path, contact, stroke, clay: Clay) -> gtsam.NonlinearFactorGraph:
+    """M step's graph: step 1's graph and the calibration, plus
+    - per frame that may be carving, a carving factor, weighted by its probability `contact`;
+    - per piece of every groove (one piece per groove sigma), a coverage factor on the carving frame whose
+      tip is nearest: the piece lies on the carved path. `path`: (n, 2) the tip per frame, current solution."""
+    graph = gtsam.NonlinearFactorGraph(base)
+    for k in np.nonzero(contact > 1e-3)[0]:
+        groove = clay.grooves.get(stroke[k])
+        sigmas = np.sqrt(clay.variance[:1 if groove is None else 3] / contact[k])
+        graph.add(gtsam.CustomFactor(gtsam.noiseModel.Diagonal.Sigmas(sigmas), [X(k), TIP, TILT],
+                                     carving_error(k, clay.centre_xy, clay.groove_sigma, groove)))
+    for index, groove in clay.grooves.items():
+        frames = np.nonzero((stroke == index) & (contact > 0.5))[0]
+        if len(frames) < 2:
+            continue
+        pieces = np.unique(np.round(groove.centre / clay.groove_sigma), axis=0) * clay.groove_sigma
+        for piece, k in zip(pieces, frames[cKDTree(path[frames]).query(pieces)[1]]):
+            back, forth = (k - 1 if k - 1 in frames else k), (k + 1 if k + 1 in frames else k)
+            along = (path[forth] - path[back]) / max(np.linalg.norm(path[forth] - path[back]), 1e-9)
+            ahead = (piece - path[k]) @ along
+            if (ahead > 0 and forth != k) or (ahead < 0 and back != k):
+                rows = np.array([[-along[1], along[0], 0.0]])    # beside the path: distance across it
+            else:
+                rows = np.eye(3)[:2]                             # the path ends short of it: all of the distance
+            noise = robust(gtsam.noiseModel.Isotropic.Sigma(len(rows), clay.groove_sigma))
+            graph.add(gtsam.CustomFactor(noise, [X(k), TIP], tip_at_error(k, rows, rows[:, :2] @ piece)))
+    return graph
+
+
+# ---- step 3: results --------------------------------------------------------------------------------
+
+def _weights(values, measurements, models) -> dict[str, np.ndarray]:
+    """Per estimator, (n,) how much each of its measurements counted in the end: the Cauchy weight of its
+    residual, 1 = fully trusted, towards 0 = ignored; 0 where there is no measurement."""
+    weights = {}
+    for j, (name, T) in enumerate(measurements.items()):
+        weights[name] = np.zeros(len(T))
+        for k in np.nonzero(geo.has_pose(T))[0]:
+            predicted = values.atPose3(X(k)) if j == 0 else values.atPose3(X(k)).compose(values.atPose3(O(j)))
+            r = models[name].whiten(Pose3(T[k]).localCoordinates(predicted))
+            weights[name][k] = 1 / (1 + (r @ r) / (6 * CAUCHY ** 2))
+    return weights
+
+
+def _pad(values: np.ndarray, span: slice, frames: int, fill: float = np.nan) -> np.ndarray:
     """Back to all frames of the recording: `fill` outside the estimated span."""
     out = np.full((frames,) + values.shape[1:], fill)
     out[span] = values

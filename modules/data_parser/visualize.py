@@ -27,31 +27,35 @@ from PIL import Image
 # Resolves both when this file is run directly and when modules/ is on the path.
 from data_parser import RealSenseBag
 
-# Sequential blue ramp, light (near) -> dark (far).
-_RAMP = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#519ced", "#338ced",
+# Colors for depth and height images: a blue ramp, light (near) -> dark (far), and grey for "no reading".
+RAMP = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#519ced", "#338ced",
          "#257de0", "#2370cd", "#1b64be", "#1757ac", "#0f4a96", "#0e3d7e"]
-_NO_DEPTH = "#8a8a8a"
+NO_DEPTH = "#8a8a8a"
 _SATURATED = 65535  # depth readings clipped at the 16-bit ceiling
 
 
-def _hex_rgb(colour: str) -> tuple[int, int, int]:
+def hex_rgb(colour: str) -> tuple[int, int, int]:
+    """'#rrggbb' -> (r, g, b), each 0-255."""
     return tuple(int(colour[i : i + 2], 16) for i in (1, 3, 5))
 
 
-def _lut() -> np.ndarray:
-    stops = np.array([_hex_rgb(c) for c in _RAMP], float)
+def ramp_lookup() -> np.ndarray:
+    """(256, 3) uint8 table: the color of RAMP for a level 0-255."""
+    stops = np.array([hex_rgb(c) for c in RAMP], float)
     pos = np.linspace(0, len(stops) - 1, 256)
     lut = np.stack([np.interp(pos, np.arange(len(stops)), stops[:, k]) for k in range(3)], 1)
     return lut.round().astype(np.uint8)
 
 
 def _jpeg(array: np.ndarray, quality: int) -> str:
+    """RGB image -> JPEG as base64 text, ready to embed in the page."""
     buf = io.BytesIO()
     Image.fromarray(array).save(buf, "JPEG", quality=quality)
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
 def _dropped_per_second(numbers, seconds, n_bins) -> list[int]:
+    """Frames missing from the camera's frame counter, counted per second of the recording."""
     bins = np.zeros(n_bins, int)
     np.add.at(bins, np.minimum(seconds[1:].astype(int), n_bins - 1), np.diff(numbers) - 1)
     return bins.tolist()
@@ -93,7 +97,7 @@ def overview(recording: str, n_frames: int = 120, image_width: int = 720,
         pooled = np.concatenate([z[(z > 0) & (z < _SATURATED)] for z in depth_small]) * scale
         lo = math.floor(np.percentile(pooled, 1) * 10) / 10
         hi = math.ceil(np.percentile(pooled, 85) * 2) / 2
-        lut, no_depth = _lut(), np.array(_hex_rgb(_NO_DEPTH), np.uint8)
+        lut, no_depth = ramp_lookup(), np.array(hex_rgb(NO_DEPTH), np.uint8)
 
         viewer = []
         for i, z in zip(picks, depth_small):
@@ -133,7 +137,7 @@ def overview(recording: str, n_frames: int = 120, image_width: int = 720,
                 "t": np.round(seconds["depth"], 3).tolist(),
                 "median": median_m,
                 "valid": valid_pct,
-                "lo": lo, "hi": hi, "ramp": _RAMP, "noDepth": _NO_DEPTH,
+                "lo": lo, "hi": hi, "ramp": RAMP, "noDepth": NO_DEPTH,
             },
             "viewer": viewer,
             "pose": None,
@@ -149,6 +153,7 @@ def write_page(data: dict, out_path: Path) -> Path:
 
 
 def build(recording: str, out: str | None = None, n_frames: int = 120) -> Path:
+    """Write the recording-only page, next to the recording unless `out` is given."""
     out_path = Path(out) if out else Path(recording).with_suffix(".html")
     return write_page(overview(recording, n_frames), out_path)
 

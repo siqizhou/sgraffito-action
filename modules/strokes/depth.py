@@ -15,19 +15,20 @@ has to be before it means anything.
 
 from __future__ import annotations
 
-import warnings
 from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
 
 from pose import geometry as geo
+from pose.rgbd import over_frames
 
 from .marks import StrokeResult, front_view_homography
 
 
 @dataclass
 class DepthConfig:
+    """Settings of the depth measurement."""
     reference_frames: int = 20   # depth frames combined at each end of the recording
     marker_disc: float = 0.35    # base plane: depth pixels within this share of a marker's side from its centre
     beside_mm: tuple[float, float] = (3.0, 8.0)  # "the clay next to a stroke": this far from its mark pixels
@@ -36,6 +37,7 @@ class DepthConfig:
 
 @dataclass
 class StrokeDepth:
+    """The result of `measure_depth`. Heights are above the base plane, millimetres."""
     cut_mm: np.ndarray           # per stroke: depth of the groove below the neighbouring clay
     floor_mm: np.ndarray         # per stroke: height of the groove above the base
     surface_mm: np.ndarray       # per stroke: height of the neighbouring clay above the base
@@ -48,11 +50,7 @@ class StrokeDepth:
 
 def _median_depth(recording, indices) -> np.ndarray:
     """Per-pixel median depth over some frames, NaN where there is never a reading."""
-    stack = np.stack([recording.frame(i).depth_m for i in indices]).astype(np.float32)
-    stack[stack == 0] = np.nan
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        return np.nanmedian(stack, 0)
+    return over_frames(np.nanmedian, recording.depth_stack(indices))
 
 
 def base_plane(canvas, depth_m: np.ndarray, K: np.ndarray, marker_disc: float) -> tuple[np.ndarray, float]:
@@ -70,21 +68,21 @@ def base_plane(canvas, depth_m: np.ndarray, K: np.ndarray, marker_disc: float) -
 
 
 def height_map(depth_m: np.ndarray, K: np.ndarray, plane, homography, size) -> np.ndarray:
-    """Front-view image of height above a plane, in millimetres."""
-    normal, offset = plane
-    h, w = depth_m.shape
-    u, v = np.meshgrid(np.arange(w), np.arange(h))
-    height = depth_m * (geo.pixel_rays(np.stack([u, v], -1), K) @ normal) + offset
+    """Front-view image of height above a plane (normal, offset), in millimetres, from a depth
+    image. `homography`, `size`: the front view (`marks.front_view_homography`)."""
+    height = geo.height_above_plane(depth_m, K, *plane)
     return cv2.warpPerspective((height * 1e3).astype(np.float32), homography, size,
                                flags=cv2.INTER_NEAREST, borderValue=np.nan)
 
 
 def _median(values: np.ndarray) -> float:
+    """Median of the values that are known (not NaN); NaN if none is."""
     values = values[np.isfinite(values)]
     return float(np.median(values)) if values.size else np.nan
 
 
 def measure_depth(recording, canvas, strokes: StrokeResult, config: DepthConfig | None = None) -> StrokeDepth:
+    """Height maps of the clean and the finished canvas, and each stroke's cut depth (see the module docstring)."""
     config = config or DepthConfig()
     n, K, k = len(recording), recording.K, config.reference_frames
     mm_per_px = canvas.width_m * 1e3 / strokes.mark_mask.shape[1]
@@ -95,12 +93,16 @@ def measure_depth(recording, canvas, strokes: StrokeResult, config: DepthConfig 
     finished = height_map(depth_finished, K, plane, homography, size)
 
     # Per stroke: groove = its mark pixels, neighbouring clay = a band beside them that holds no marks.
-    px = lambda mm: 2 * int(round(mm / mm_per_px)) + 1
-    any_mark = cv2.dilate(strokes.mark_mask.astype(np.uint8), np.ones((px(config.beside_mm[0]),) * 2, np.uint8)) > 0
+    def grown(mask, mm):
+        """The mask with everything within `mm` of it added."""
+        side = 2 * int(round(mm / mm_per_px)) + 1
+        return cv2.dilate(mask.astype(np.uint8), np.ones((side, side), np.uint8)) > 0
+
+    any_mark = grown(strokes.mark_mask, config.beside_mm[0])
     cut, floor, surface, before = [], [], [], []
     for stroke in strokes.strokes:
         groove = strokes.stroke_map == stroke.index
-        beside = (cv2.dilate(groove.astype(np.uint8), np.ones((px(config.beside_mm[1]),) * 2, np.uint8)) > 0) & ~any_mark
+        beside = grown(groove, config.beside_mm[1]) & ~any_mark
         floor.append(_median(finished[groove]))
         surface.append(_median(finished[beside]))
         before.append(_median(clean[beside]) - _median(clean[groove]))   # "groove" before it was cut: noise

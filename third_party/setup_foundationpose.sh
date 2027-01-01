@@ -41,12 +41,16 @@ step_patch() {
   git -C "$LIB_DIR" apply "$LIB_PATCH"
 }
 
+# Everything the modules import: numpy, scipy, opencv (cv2, with the ArUco markers), pillow (PIL),
+# trimesh (reads the tool mesh), gtsam (the smoother's factor graphs). ffmpeg writes the replay video.
 step_env() {
-  [[ -n "$(env_prefix)" ]] && return
-  "$CONDA" create -y -n "$ENV_NAME" -c nvidia/label/cuda-12.8.1 -c conda-forge \
-    python=3.11 cuda-toolkit "cmake>=3.24" ninja \
-    numpy scipy opencv pillow trimesh pyyaml
-  "$(env_prefix)/bin/python" -m pip install gtsam==4.3.0      # the smoother's factor graphs (modules/pose/smoother.py)
+  if [[ -z "$(env_prefix)" ]]; then
+    "$CONDA" create -y -n "$ENV_NAME" -c nvidia/label/cuda-12.8.1 -c conda-forge \
+      python=3.11 cuda-toolkit "cmake>=3.24" ninja \
+      numpy scipy opencv pillow trimesh pyyaml ffmpeg
+  fi
+  # gtsam comes from pip; also added to an env that was made before the smoother needed it.
+  "$(env_prefix)/bin/python" -c "import gtsam" 2> /dev/null || "$(env_prefix)/bin/python" -m pip install gtsam==4.3.0
 }
 
 step_tensorrt() {

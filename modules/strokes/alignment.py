@@ -20,11 +20,12 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.spatial import cKDTree
 
-from .marks import StrokeResult
+from pose import geometry as geo
 
 
 @dataclass
 class AlignmentConfig:
+    """Settings of the tip refit."""
     max_distance_mm: float = 8.0   # distances count up to this much, so stray frames do not steer the fit
     height_weight: float = 0.5     # weight of "the tip is on the surface" against "the tip is on its marks"
     min_frames: int = 30           # with fewer stroke frames than this the tip is left as it is
@@ -33,6 +34,7 @@ class AlignmentConfig:
 
 @dataclass
 class TipAlignment:
+    """The result of `align_tip`."""
     tip: np.ndarray                # (3,) refitted tip in the tool frame, metres
     shift_mm: np.ndarray           # (3,) how far it moved from the first guess, tool frame
     before_mm: float               # median distance from the path to its marks, with the first guess
@@ -40,20 +42,11 @@ class TipAlignment:
     frames: int                    # stroke frames the fit used
 
 
-def mark_points(strokes: StrokeResult, canvas) -> dict[int, np.ndarray]:
-    """Per stroke: (n, 2) canvas positions of its mark pixels, millimetres."""
-    rows, cols = strokes.stroke_map.shape
-    mm_x, mm_y = canvas.width_m * 1e3 / (cols - 1), canvas.height_m * 1e3 / (rows - 1)
-    points = {}
-    for stroke in strokes.strokes:
-        r, c = np.nonzero(strokes.stroke_map == stroke.index)
-        points[stroke.index] = np.stack([c * mm_x, (rows - 1 - r) * mm_y], 1)
-    return points
-
-
 def mark_distance(tip: np.ndarray, stroke_id: np.ndarray, marks: dict[int, np.ndarray]) -> np.ndarray:
     """Per frame: distance along the canvas from the tip to the marks of the stroke
-    being drawn, millimetres. NaN between strokes and where there is no tip."""
+    being drawn, millimetres. NaN between strokes and where there is no tip.
+    `tip`: (N, 3) metres, canvas frame. `stroke_id`: (N,) stroke per frame, 0 = none.
+    `marks`: per stroke, its mark pixels in millimetres (`marks.mark_points`)."""
     distance = np.full(len(tip), np.nan)
     for index, points in marks.items():
         frames = np.nonzero((stroke_id == index) & np.isfinite(tip[:, 0]))[0]
@@ -62,12 +55,13 @@ def mark_distance(tip: np.ndarray, stroke_id: np.ndarray, marks: dict[int, np.nd
     return distance
 
 
-def align_tip(T_canvas_tool: np.ndarray, stroke_id: np.ndarray, strokes: StrokeResult, canvas,
+def align_tip(T_canvas_tool: np.ndarray, stroke_id: np.ndarray, marks: dict[int, np.ndarray],
               tip: np.ndarray, config: AlignmentConfig | None = None) -> TipAlignment:
-    """`T_canvas_tool`: (N, 4, 4) tool poses, NaN where there is none. `tip`: the first guess."""
+    """Refit the tip (see the module docstring). `T_canvas_tool`: (N, 4, 4) tool poses, NaN
+    where there is none. `stroke_id`, `marks`: as in `mark_distance`. `tip`: (3,) the first
+    guess, metres, tool frame."""
     config = config or AlignmentConfig()
-    marks = mark_points(strokes, canvas)
-    valid = np.isfinite(T_canvas_tool[:, 0, 0])
+    valid = geo.has_pose(T_canvas_tool)
     per_stroke = []
     for index, points in marks.items():
         frames = valid & (stroke_id == index)
@@ -86,11 +80,14 @@ def align_tip(T_canvas_tool: np.ndarray, stroke_id: np.ndarray, strokes: StrokeR
         return np.concatenate(to_marks), np.concatenate(to_path), np.concatenate(height)
 
     def cost(candidate):
+        """One number to make small: the three mean distances, each capped so far-off frames count less."""
         to_marks, to_path, height = (np.minimum(d, config.max_distance_mm).mean() for d in distances(candidate))
         return to_marks + to_path + config.height_weight * height
 
     if used < config.min_frames:
         return TipAlignment(tip, np.zeros(3), np.nan, np.nan, used)
+    # Nelder-Mead: a search that needs no derivatives (the cost has kinks). It finds the nearest
+    # low point only, so it is run from several starts and the lowest result is kept.
     starts = [tip] + [tip + sign * config.restart_mm * 1e-3 * axis for axis in np.eye(3) for sign in (1, -1)]
     best = min((minimize(cost, start, method="Nelder-Mead", options={"xatol": 1e-5, "fatol": 1e-4, "maxiter": 800})
                 for start in starts), key=lambda result: result.fun)

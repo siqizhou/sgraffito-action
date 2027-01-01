@@ -463,3 +463,27 @@ what it means. Open tasks are in todo.txt.
           (not yet run end to end).
   Kept:   data/agent_results/sam/ (scripts, reference masks, comparison figures). Env was a scratch venv on top of
           /home/siqizhou/second_ssd/envs/sam3d-objects plus timm and ftfy. Root disk has only 3.4 GB free.
+
+2027-01-01  Code clean-up  [agent 10]
+  Asked:  no redundancy, a plain-language docstring on every function, concise, same results and no slower.
+  Did:    one function per pipeline stage (run_pose_pipeline.py); smoother split into smoother.py (the estimation
+          problem, 345 lines of which 211 are code), smoother_graph.py (GTSAM plumbing, 126) and
+          strokes/grooves.py (mark centre lines, 48); cache.py (one StageCache instead of three pickle copies);
+          nine duplicated helpers merged (depth stack, height above canvas, pixel rays/projection, board corners,
+          face-pose solve, tip pose, cache handling, mm-per-pixel); unused fields and functions removed;
+          evaluate.py added (the fixed evaluation, 150 lines); setup scripts check every import and ffmpeg.
+  Checked (by me, after the agent): stage 7 and 8 rerun on both trials; strokes.npz and the three
+          trajectory_*.npz are byte-identical to data/agent_results/before_cleanup/. The agent also reran every
+          stage including FoundationPose: all caches, the page and replay.mp4 identical.
+  Speed:  cached pipeline 14.7 -> 14.2 s (trial1), 27.4 -> 26.1 s (trial2).
+  Not met: smoother.py is 345 lines, not under 300 (the rest is explanation). modules/ is 3,219 lines in total.
+  Found, not fixed:
+          - three mm-per-pixel conventions for the front view (1.0, W/cols, W/(cols-1)); up to 0.5%, ~0.7 mm at
+            the far edge. W/(cols-1) matches the homography.
+          - strokes/dataset.load_strokes cannot read trajectory_smoothed.npz (different fields).
+          - the smoother's contact-prior update gives NaN if no frame lies outside the stroke windows.
+          - TrackResult.registered duplicates start == 0.
+          - align_tip (per-estimator tip refit) is not used by the smoother; it costs 4.5 / 6.7 s and only feeds
+            the per-estimator files, the agreement fields and the page. Kept: removing it changes public outputs.
+  Run the evaluation: $FP_PYTHON modules/pose/evaluate.py data/trial1/Recording_1.db3 data/trial2/Recording_2.db3
+          (~28 s, needs the stage caches). Reference output: data/agent_results/cleanup/evaluate_output.txt.

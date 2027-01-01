@@ -1,4 +1,4 @@
-"""Stage 7 - the pose part of the recording's HTML page.
+"""Stage 8 - the pose part of the recording's HTML page.
 
 Draws, on a sample of frames, exactly what each stage believes (canvas frame,
 the cube pose from each estimator, the tip) and collects the tip trajectories
@@ -12,8 +12,7 @@ import base64
 import cv2
 import numpy as np
 
-from data_parser.visualize import _NO_DEPTH, _RAMP, _hex_rgb, _lut
-
+from data_parser.visualize import NO_DEPTH, RAMP, hex_rgb, ramp_lookup
 from strokes.dataset import canvas_state
 
 from . import geometry as geo
@@ -25,20 +24,28 @@ CANVAS_COLOR = (255, 255, 255)
 
 
 def _jpeg(rgb: np.ndarray, quality: int = 72) -> str:
-    ok, data = cv2.imencode(".jpg", rgb[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, quality])
+    """RGB image -> JPEG as base64 text, ready to embed in the page."""
+    data = cv2.imencode(".jpg", rgb[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, quality])[1]
     return base64.b64encode(data.tobytes()).decode("ascii")
 
 
+def _png(rgb: np.ndarray) -> str:
+    """RGB image -> PNG (exact colors) as base64 text."""
+    return base64.b64encode(cv2.imencode(".png", rgb[..., ::-1])[1].tobytes()).decode("ascii")
+
+
 def _px(points) -> np.ndarray:
+    """Pixel positions rounded to whole pixels, as OpenCV's drawing functions want them."""
     return np.round(points).astype(np.int32)
 
 
 def _draw_frame(frame, canvas, tool, trajectories, estimates, trail: int = 40) -> np.ndarray:
-    """One annotated image: canvas frame, each estimator's cube and tip, recent tip path."""
+    """One annotated image: canvas frame, each estimator's cube and tip, and the tip's path over
+    the last `trail` frames. `estimates`: per estimator, (N, 4, 4) tool poses in the camera frame."""
     image, K, i = frame.rgb.copy(), frame.K, frame.index
     cv2.polylines(image, [_px(canvas.outline_px(K))], True, CANVAS_COLOR, 1, cv2.LINE_AA)
     for label, axis in (("x", [0.06, 0, 0]), ("y", [0, 0.06, 0])):
-        a, b = _px(geo.project(geo.transform(canvas.T_cam_canvas, np.array([[0, 0, 0], axis])), K))
+        a, b = _px(geo.project(np.array([[0, 0, 0], axis]), K, canvas.T_cam_canvas))
         cv2.arrowedLine(image, tuple(a), tuple(b), CANVAS_COLOR, 2, cv2.LINE_AA, tipLength=0.25)
         cv2.putText(image, label, tuple(b + [6, -6]), cv2.FONT_HERSHEY_SIMPLEX, 0.6, CANVAS_COLOR, 2, cv2.LINE_AA)
 
@@ -50,20 +57,21 @@ def _draw_frame(frame, canvas, tool, trajectories, estimates, trail: int = 40) -
         # Recent tip path, drawn on the image.
         recent = [j for j in range(max(0, i - trail), i + 1) if trajectory.valid[j]]
         if len(recent) > 1:
-            path = geo.project(geo.transform(canvas.T_cam_canvas, trajectory.tip_smooth[recent]), K)
+            path = geo.project(trajectory.tip_smooth[recent], K, canvas.T_cam_canvas)
             cv2.polylines(image, [_px(path)], False, color, 1, cv2.LINE_AA)
         if np.isnan(T_cam_tool[i, 0, 0]):
             continue
-        cube_px = _px(geo.project(geo.transform(T_cam_tool[i], corners), K))
+        cube_px = _px(geo.project(corners, K, T_cam_tool[i]))
         for a, b in edges:
             cv2.line(image, tuple(cube_px[a]), tuple(cube_px[b]), color, 1, cv2.LINE_AA)
-        tip_px = _px(geo.project(geo.transform(canvas.T_cam_canvas, trajectory.tip[i]), K))
+        tip_px = _px(geo.project(trajectory.tip[i], K, canvas.T_cam_canvas))
         cv2.line(image, tuple(_px(geo.project(T_cam_tool[i][:3, 3], K))), tuple(tip_px), color, 1, cv2.LINE_AA)
         cv2.circle(image, tuple(tip_px), 7, color, 2, cv2.LINE_AA)
     return image
 
 
 def _series(values: np.ndarray, scale: float = 1.0, digits: int = 2) -> list:
+    """Numbers for the page: scaled, rounded, and None in place of NaN (JSON has no NaN)."""
     return [None if np.isnan(v) else round(float(v) * scale, digits) for v in values]
 
 
@@ -71,8 +79,8 @@ def _height_image(height_mm: np.ndarray, strokes, scale: int = 2) -> tuple[str, 
     """Front-view height map as a JPEG (light = low, dark = high), with stroke numbers; and its range."""
     lo, hi = (float(v) for v in np.nanpercentile(height_mm, [2, 98]))
     level = np.clip((np.nan_to_num(height_mm, nan=lo) - lo) / (hi - lo), 0, 1)
-    image = _lut()[(level * 255).astype(np.uint8)]
-    image[np.isnan(height_mm)] = _hex_rgb(_NO_DEPTH)
+    image = ramp_lookup()[(level * 255).astype(np.uint8)]
+    image[np.isnan(height_mm)] = hex_rgb(NO_DEPTH)
     image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST)
     rows = image.shape[0]
     for stroke in strokes.strokes:
@@ -90,21 +98,19 @@ _BELOW, _LEVEL, _ABOVE = (37, 125, 224), (228, 228, 228), (244, 114, 48)
 _RELIEF_MM = 3.0
 
 
-def _png(rgb: np.ndarray) -> str:
-    return base64.b64encode(cv2.imencode(".png", rgb[..., ::-1])[1].tobytes()).decode("ascii")
-
-
 def _relief(height_mm: np.ndarray) -> np.ndarray:
     """Color image of a height patch relative to its own median, over +-_RELIEF_MM."""
     t = np.clip((height_mm - np.nanmedian(height_mm)) / _RELIEF_MM, -1, 1)
     t = np.nan_to_num(t)[..., None]
-    image = np.where(t < 0, np.array(_LEVEL) + (np.array(_BELOW) - _LEVEL) * -t, np.array(_LEVEL) + (np.array(_ABOVE) - _LEVEL) * t)
+    image = np.where(t < 0, np.array(_LEVEL) + (np.array(_BELOW) - _LEVEL) * -t,
+                     np.array(_LEVEL) + (np.array(_ABOVE) - _LEVEL) * t)
     image[np.isnan(height_mm)] = 255
     return image.astype(np.uint8)
 
 
-def _stroke_slices(recording, canvas, strokes, depth, margin_mm: float = 10.0, px_per_mm: int = 3) -> dict:
-    """One same-sized front-view patch per stroke: canvas before and after it, its mark pixels, height before and after."""
+def _stroke_slices(canvas, strokes, depth, margin_mm: float = 10.0, px_per_mm: int = 3) -> dict:
+    """One same-sized front-view patch per stroke: canvas before and after it, its mark pixels,
+    height before and after. The patch is the largest stroke plus `margin_mm` all round."""
     rows, cols = strokes.mark_mask.shape
     mm_per_px = canvas.width_m * 1e3 / cols
     state = lambda done: canvas_state(strokes.clean_rgb, strokes.finished_rgb, strokes.stroke_map, done)
@@ -134,17 +140,12 @@ def _stroke_slices(recording, canvas, strokes, depth, margin_mm: float = 10.0, p
             "colors": ["#%02x%02x%02x" % c for c in (_BELOW, _LEVEL, _ABOVE)]}
 
 
-def pose_section(recording, canvas, tool, faces, trajectories, fp_result, mesh, strokes, depth, agreement,
-                 picks: list[int], image_width: int = 720) -> tuple[dict, list[str]]:
-    """The page's `pose` data, and one annotated JPEG per frame index in `picks`."""
+def pose_section(recording, canvas, tool, faces, estimates, trajectories, fp_result, mesh, strokes, depth,
+                 agreement, picks: list[int], image_width: int = 720) -> tuple[dict, list[str]]:
+    """The page's `pose` data, and one annotated JPEG per frame index in `picks`.
+    The other arguments are the results of the pipeline's stages (run_pose_pipeline.py);
+    `estimates` and `trajectories` are per estimator, `fp_result` and `agreement` may be None."""
     n = len(recording)
-    # Tool poses back in the camera frame, for drawing.
-    estimates = {}
-    for name, trajectory in trajectories.items():
-        poses = np.full((n, 4, 4), np.nan)
-        poses[trajectory.valid] = canvas.T_cam_canvas @ trajectory.T_canvas_tool[trajectory.valid]
-        estimates[name] = poses
-
     images = []
     for index in picks:
         image = _draw_frame(recording.frame(int(index)), canvas, tool, trajectories, estimates)
@@ -186,7 +187,7 @@ def pose_section(recording, canvas, tool, faces, trajectories, fp_result, mesh, 
                 "contactFrames": cal.contact_frames, "frames": cal.frames,
                 "rms": round(cal.residual_rms_m * 1e3, 2), "splitHalf": round(cal.split_half_gap_m * 1e3, 1)},
         "foundationPose": None if fp_result is None else {
-            "frames": int((~np.isnan(fp_result.T_cam_tool[:, 0, 0])).sum()),
+            "frames": int(geo.has_pose(fp_result.T_cam_tool).sum()),
             "registrations": int(fp_result.registered.sum()),
             "registeredAt": [round(float(recording.times_s[i]), 2) for i in np.nonzero(fp_result.registered)[0]],
             "meshTriangles": len(mesh.faces)},
@@ -197,11 +198,11 @@ def pose_section(recording, canvas, tool, faces, trajectories, fp_result, mesh, 
                     "centre": [[round(v, 1) for v in s.centre_mm] for s in strokes.strokes],
                     "extent": [[round(v, 1) for v in s.extent_mm] for s in strokes.strokes],
                     "pixels": [s.pixels for s in strokes.strokes],
-                    "slices": _stroke_slices(recording, canvas, strokes, depth),
+                    "slices": _stroke_slices(canvas, strokes, depth),
                     "cutNoise": round(depth.cut_noise_mm, 1),
                     "clayThickness": round(depth.clay_thickness_mm, 1), "baseTilt": round(depth.base_tilt_deg, 1),
                     "heightImage": height_image, "heightLo": round(height_lo, 1), "heightHi": round(height_hi, 1),
-                    "ramp": _RAMP, "noDepth": _NO_DEPTH,
+                    "ramp": RAMP, "noDepth": NO_DEPTH,
                     "apart": None if agreement is None else _series(agreement.distance_mm, digits=1),
                     "disagree": None if agreement is None else [bool(f) for f in agreement.flagged],
                     "maxApart": None if agreement is None else agreement.config.max_distance_mm,

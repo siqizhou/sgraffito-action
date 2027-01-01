@@ -1,4 +1,4 @@
-"""Stage 1 - the canvas frame.
+"""Stage 2 - the canvas frame.
 
 Finds the clay surface and gives it a metric coordinate frame:
 
@@ -14,7 +14,6 @@ depth sensor; no marker size is assumed.
 
 from __future__ import annotations
 
-import warnings
 from dataclasses import dataclass
 
 import cv2
@@ -23,60 +22,49 @@ import numpy as np
 from . import geometry as geo
 from .config import CanvasConfig
 from .markers import MarkerDetector
-from .rgbd import RgbdRecording
+from .rgbd import RgbdRecording, over_frames
 
 
 @dataclass
 class Canvas:
+    """The clay surface of one recording and its coordinate frame."""
     T_cam_canvas: np.ndarray       # canvas frame -> camera frame
     width_m: float                 # origin marker -> x marker
     height_m: float                # origin marker -> y marker
     surface_rms_m: float           # clay roughness + depth noise about the plane
     marker_step_m: float           # how far the marker plane sits behind the clay
-    marker_sides_m: dict[int, float]
-    marker_centres_px: dict[int, np.ndarray]
+    marker_sides_m: dict[int, float]            # per board marker: its printed side, measured
+    marker_centres_px: dict[int, np.ndarray]    # per board marker: its centre in the image
     camera_motion_px: float        # worst marker-centre jitter; ~0 for a static camera
     surface_depth_m: np.ndarray    # (H, W) depth of the clay with hand and tool removed (0 = unknown)
 
     @property
     def T_canvas_cam(self) -> np.ndarray:
+        """Camera frame -> canvas frame."""
         return geo.invert_pose(self.T_cam_canvas)
+
+    def corners_m(self, margin_m: float = 0.0) -> np.ndarray:
+        """(4, 3) corners of the marker rectangle on the clay surface, in the canvas frame,
+        from the origin counter-clockwise; `margin_m` makes the rectangle that much larger all round."""
+        low, right, top = 0.0 - margin_m, self.width_m + margin_m, self.height_m + margin_m
+        return np.array([[low, low, 0], [right, low, 0], [right, top, 0], [low, top, 0]], float)
 
     def outline_px(self, K: np.ndarray) -> np.ndarray:
         """Image outline of the marker rectangle on the clay surface, for drawing."""
-        w, h = self.width_m, self.height_m
-        corners = np.array([[0, 0, 0], [w, 0, 0], [w, h, 0], [0, h, 0]], float)
-        return geo.project(geo.transform(self.T_cam_canvas, corners), K)
+        return geo.project(self.corners_m(), K, self.T_cam_canvas)
 
 
-def depth_stack(recording: RgbdRecording, n_frames: int) -> np.ndarray:
-    """(N, H, W) depth of evenly spaced frames, NaN where there is no reading."""
-    indices = np.linspace(0, len(recording) - 1, min(n_frames, len(recording))).astype(int)
-    stack = np.stack([recording.frame(i).depth_m for i in indices])
-    stack[stack == 0] = np.nan
-    return stack
-
-
-def _nan_reduce(function, stack, *args) -> np.ndarray:
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)   # all-NaN pixels -> 0
-        return np.nan_to_num(function(stack, *args, axis=0)).astype(np.float32)
-
-
-def background_depth(stack: np.ndarray, percentile: float) -> np.ndarray:
-    """Depth of the static scene: per-pixel high percentile over time (0 = unknown)."""
-    return _nan_reduce(np.nanpercentile, stack, percentile)
+def _unknown_as_zero(depth_m: np.ndarray) -> np.ndarray:
+    """Depth image with NaN (no reading) written as 0, the way the camera stores it."""
+    return np.nan_to_num(depth_m).astype(np.float32)
 
 
 def surface_depth(stack: np.ndarray, K: np.ndarray, normal, offset, band_m: float) -> np.ndarray:
-    """Per-pixel median over time of the readings within `band_m` of a plane.
+    """Per-pixel median over time of the readings within `band_m` of a plane (0 = unknown).
 
     This removes the hand and tool, which pass in front of the canvas."""
-    h, w = stack.shape[1:]
-    u, v = np.meshgrid(np.arange(w), np.arange(h))
-    along_normal = geo.pixel_rays(np.stack([u, v], -1), K) @ normal    # distance = z * this + offset
-    near = np.abs(stack * along_normal + offset) < band_m
-    return _nan_reduce(np.nanmedian, np.where(near, stack, np.nan))
+    near = np.abs(geo.height_above_plane(stack, K, normal, offset)) < band_m
+    return _unknown_as_zero(over_frames(np.nanmedian, np.where(near, stack, np.nan)))
 
 
 def _polygon_points(polygon_px, depth_m, K, max_depth_m=3.0) -> np.ndarray:
@@ -88,11 +76,12 @@ def _polygon_points(polygon_px, depth_m, K, max_depth_m=3.0) -> np.ndarray:
 
 
 def estimate_canvas(recording: RgbdRecording, detector: MarkerDetector, config: CanvasConfig) -> Canvas:
+    """Measure the canvas of a recording from evenly spaced frames (see the module docstring)."""
     K = recording.K
     ids = (config.origin_marker, config.x_marker, config.y_marker)
 
     # 1. Marker corners in the image, averaged over time (also checks the camera is static).
-    indices = np.linspace(0, len(recording) - 1, config.background_frames).astype(int)
+    indices = np.linspace(0, len(recording) - 1, min(config.background_frames, len(recording))).astype(int)
     seen = {i: [] for i in ids}
     for index in indices:
         frame = recording.frame(index)
@@ -105,8 +94,9 @@ def estimate_canvas(recording: RgbdRecording, detector: MarkerDetector, config: 
     corners_px = {i: np.median(seen[i], 0) for i in ids}
     jitter = max(float(np.std(np.array(seen[i]).mean(1), 0).max()) for i in ids)
 
-    stack = depth_stack(recording, config.background_frames)
-    background = background_depth(stack, config.background_percentile)
+    # The static scene: the hand and tool are in front of it, so a high percentile of each pixel's depth.
+    stack = recording.depth_stack(indices)
+    background = _unknown_as_zero(over_frames(np.nanpercentile, stack, config.background_percentile))
 
     # 2. One plane through all three markers (they are far apart, so its tilt is
     #    well determined), then the metric marker corners on that plane.
@@ -123,12 +113,15 @@ def estimate_canvas(recording: RgbdRecording, detector: MarkerDetector, config: 
     rectangle = np.array([origin, x_end, x_end + y_end - origin, y_end])
     inner = rectangle.mean(0) + (1 - 2 * config.surface_margin) * (rectangle - rectangle.mean(0))
     inner_px = geo.project(inner, K)
+    # A first plane from the background gives the band that holds clay; the median of the
+    # readings inside that band is the clay without hand and tool, and the final plane is fitted to it.
     rough_normal, rough_offset, _ = geo.fit_plane(_polygon_points(inner_px, background, K), inlier_m=0.004)
     surface = surface_depth(stack, K, rough_normal, rough_offset, config.surface_band_m)
     normal, offset, rms = geo.fit_plane(_polygon_points(inner_px, surface, K), inlier_m=config.surface_band_m)
 
     # 4. Axes: z = surface normal, x = origin->x_marker flattened into the surface.
     def onto_surface(point):
+        """The point of the clay plane nearest to `point`."""
         return point - (normal @ point + offset) * normal
 
     origin_s = onto_surface(origin)

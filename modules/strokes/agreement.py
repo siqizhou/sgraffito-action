@@ -17,6 +17,7 @@ from .marks import StrokeResult
 
 @dataclass
 class AgreementConfig:
+    """When two estimators count as disagreeing on a stroke."""
     max_distance_mm: float = 10.0   # flag a stroke whose median tip distance is above this
     max_peak_mm: float = 50.0       # ...or whose largest tip distance in any frame is above this
     min_overlap: float = 0.5        # ...or where both estimators have a pose in less than this share of its frames
@@ -24,6 +25,7 @@ class AgreementConfig:
 
 @dataclass
 class StrokeAgreement:
+    """The result of `estimator_agreement`."""
     distance_mm: np.ndarray    # per stroke: median distance between the two tip estimates (NaN if never both)
     peak_mm: np.ndarray        # per stroke: largest distance in any frame
     overlap: np.ndarray        # per stroke: share of its frames where both estimators have a pose
@@ -33,7 +35,8 @@ class StrokeAgreement:
 
 def estimator_agreement(strokes: StrokeResult, tip_a: np.ndarray, tip_b: np.ndarray,
                         config: AgreementConfig | None = None) -> StrokeAgreement:
-    """`tip_a`, `tip_b`: (frames, 3) tip positions in metres, NaN where an estimator has no pose."""
+    """Compare two tip estimates over each stroke's frames.
+    `tip_a`, `tip_b`: (frames, 3) tip positions in metres, NaN where an estimator has no pose."""
     config = config or AgreementConfig()
     apart = np.linalg.norm(tip_a - tip_b, axis=1) * 1e3
     distance, peak, overlap = [], [], []

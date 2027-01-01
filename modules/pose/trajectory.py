@@ -1,4 +1,4 @@
-"""Stage 5 - the tip trajectory in the canvas frame.
+"""Stage 7 - the tip trajectory in the canvas frame.
 
 Turns tool poses from any estimator into what a policy needs: where the tip is on
 the canvas, how the tool is tilted, and whether it is touching.
@@ -22,10 +22,12 @@ from scipy.spatial.transform import Rotation
 
 from . import geometry as geo
 
+SMOOTH_WINDOW = 5    # frames in the median filter behind `tip_smooth`
+
 
 @dataclass
 class Trajectory:
-    source: str                  # which estimator produced the tool poses
+    """One estimator's tool and tip, per frame, in the canvas frame. NaN where the tool was not found."""
     time_s: np.ndarray           # (N,)
     frame_number: np.ndarray     # (N,) camera frame counter (gaps = dropped frames)
     valid: np.ndarray            # (N,) bool, False where the tool was not found
@@ -39,6 +41,7 @@ class Trajectory:
     contact: np.ndarray          # (N,) bool, tip within the contact band of the surface
 
     def as_arrays(self) -> dict[str, np.ndarray]:
+        """The fields under the names they are saved with in trajectory_<estimator>.npz."""
         return {"time_s": self.time_s, "frame_number": self.frame_number, "valid": self.valid,
                 "T_canvas_tool": self.T_canvas_tool, "T_canvas_tip": self.T_canvas_tip,
                 "tip_quat_xyzw": self.tip_quat_xyzw, "tip_m": self.tip, "tip_smooth_m": self.tip_smooth,
@@ -56,7 +59,7 @@ def _rolling_median(values: np.ndarray, valid: np.ndarray, window: int) -> np.nd
 
 
 def tip_frame(tip_in_tool: np.ndarray) -> np.ndarray:
-    """The tip frame in the tool frame (see the module docstring)."""
+    """The tip frame in the tool frame, `T_tool_tip` (see the module docstring)."""
     z = tip_in_tool / np.linalg.norm(tip_in_tool)
     x = np.eye(3)[np.argmin(np.abs(z))]
     x = x - (x @ z) * z
@@ -73,31 +76,37 @@ def _continuous(quaternions: np.ndarray) -> np.ndarray:
     return out
 
 
-def build_trajectory(source: str, T_cam_tool: np.ndarray, T_canvas_cam: np.ndarray,
-                     tip_in_tool: np.ndarray, time_s: np.ndarray, frame_number: np.ndarray,
-                     contact_band_m: float, smooth_window: int = 5) -> Trajectory:
-    valid = ~np.isnan(T_cam_tool[:, 0, 0])
-    T_canvas_tool = np.full_like(T_cam_tool, np.nan)
-    T_canvas_tool[valid] = T_canvas_cam @ T_cam_tool[valid]
-
-    tip = np.full((len(valid), 3), np.nan)
-    tip[valid] = np.einsum("nij,j->ni", T_canvas_tool[valid], np.append(tip_in_tool, 1.0))[:, :3]
-    tip_smooth = _rolling_median(tip, valid, smooth_window)
-    T_canvas_tip = np.full_like(T_cam_tool, np.nan)
+def tip_poses(T_canvas_tool: np.ndarray, tip_in_tool: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The tip frame per frame, for (N, 4, 4) tool poses and the tip (3,) in the tool frame:
+    `T_canvas_tip` (N, 4, 4) and its rotation as quaternions (N, 4), (x, y, z, w). NaN stays NaN."""
+    valid = geo.has_pose(T_canvas_tool)
+    T_canvas_tip = np.full_like(T_canvas_tool, np.nan)
     T_canvas_tip[valid] = T_canvas_tool[valid] @ tip_frame(tip_in_tool)
     quaternion = np.full((len(valid), 4), np.nan)
     if valid.any():
         quaternion[valid] = _continuous(Rotation.from_matrix(T_canvas_tip[valid][:, :3, :3]).as_quat())
+    return T_canvas_tip, quaternion
+
+
+def build_trajectory(T_canvas_tool: np.ndarray, tip_in_tool: np.ndarray, time_s: np.ndarray,
+                     frame_number: np.ndarray, contact_band_m: float) -> Trajectory:
+    """Everything in `Trajectory` from (N, 4, 4) tool poses in the canvas frame (NaN where
+    missing) and the tip (3,) in the tool frame. Contact = the smoothed tip is lower than
+    `contact_band_m` above the surface."""
+    valid = geo.has_pose(T_canvas_tool)
+    tip = np.full((len(valid), 3), np.nan)
+    tip[valid] = np.einsum("nij,j->ni", T_canvas_tool[valid], np.append(tip_in_tool, 1.0))[:, :3]
+    tip_smooth = _rolling_median(tip, valid, SMOOTH_WINDOW)
+    T_canvas_tip, quaternion = tip_poses(T_canvas_tool, tip_in_tool)
 
     # Tool direction: from the cube towards the tip, in the canvas frame.
     direction = tip_in_tool / np.linalg.norm(tip_in_tool)
-    tilt = np.full(len(valid), np.nan)
     pointing = np.einsum("nij,j->ni", T_canvas_tool[valid][:, :3, :3], direction)
+    tilt, heading = np.full(len(valid), np.nan), np.full(len(valid), np.nan)
     tilt[valid] = np.degrees(np.arccos(np.clip(-pointing[:, 2], -1, 1)))   # 0 = straight into the clay
-    heading = np.full(len(valid), np.nan)
     heading[valid] = np.degrees(np.arctan2(pointing[:, 1], pointing[:, 0]))  # along the canvas: 0 = +x, 90 = +y
 
     contact = np.zeros(len(valid), bool)
     contact[valid] = tip_smooth[valid][:, 2] < contact_band_m
-    return Trajectory(source, time_s, frame_number, valid, T_canvas_tool, T_canvas_tip, quaternion,
+    return Trajectory(time_s, frame_number, valid, T_canvas_tool, T_canvas_tip, quaternion,
                       tip, tip_smooth, tilt, heading, contact)

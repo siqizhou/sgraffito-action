@@ -151,3 +151,9 @@ From the SAM comparison (2027-01-01)
 [] marker-free masks: SAM 3 with a text phrase on registration / re-acquisition frames; one phrase stored per tool
 [] check the phrase idea on the trial 1-2 tool (marker cube) and whether a phrase can be avoided altogether
 [] root disk is 99% full (3.4 GB free): new environments must go on the second disk
+
+From the code clean-up (2027-01-01)
+[] one mm-per-pixel convention for the front view (W/(cols-1)); this changes outputs slightly, so check with evaluate.py
+[] load_strokes should read trajectory_smoothed.npz
+[] decide: drop align_tip and the per-estimator trajectory files, or keep them as diagnostics (owner's call)
+[] guard the contact-prior update against no frames outside stroke windows

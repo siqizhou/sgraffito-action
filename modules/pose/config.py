@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 @dataclass
 class CanvasConfig:
+    """Settings of stage 2 (canvas.py)."""
     # Board markers (see the first frame of the recording): the canvas frame has
     # its origin at `origin_marker`, x towards `x_marker`, y towards `y_marker`.
     origin_marker: int = 11
@@ -26,6 +27,7 @@ class CanvasConfig:
 
 @dataclass
 class ToolConfig:
+    """What the pipeline has to be told about the tool."""
     marker_ids: tuple[int, ...] = (0, 1, 2, 3, 4, 5)   # faces of the cube on the tool
     # Contact frames (tip touching the canvas) are those where the tip is within
     # this distance of the surface; used to calibrate the tip and label strokes.
@@ -34,6 +36,7 @@ class ToolConfig:
 
 @dataclass
 class PipelineConfig:
-    marker_dictionary: str = "DICT_4X4_50"
+    """All settings of run_pose_pipeline.py."""
+    marker_dictionary: str = "DICT_4X4_50"   # the family of ArUco patterns printed on the board and the cube
     canvas: CanvasConfig = field(default_factory=CanvasConfig)
     tool: ToolConfig = field(default_factory=ToolConfig)

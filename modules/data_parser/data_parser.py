@@ -1,5 +1,9 @@
 """Light reader for RealSense recordings stored as rosbag2 SQLite (.db3) files.
 
+A .db3 recording is a database of messages, each on a named topic (one topic for the
+color images, one for their metadata, one per camera setting, ...). Messages are stored
+in CDR, the binary format of ROS 2; the few message types needed are decoded here by hand.
+
 Needs only the standard library and numpy (no ROS, no pyrealsense2).
 
     from data_parser import RealSenseBag
@@ -22,7 +26,7 @@ from typing import Iterator
 import numpy as np
 
 STREAMS = ("color", "depth")
-_CDR_HEADER = 4  # encapsulation header; alignment is relative to the byte after it
+_CDR_HEADER = 4  # bytes before the message content; numbers are aligned relative to the byte after it
 _DTYPES = {  # ROS image encoding -> (dtype, channels)
     "rgb8": ("u1", 3),
     "bgr8": ("u1", 3),
@@ -36,6 +40,7 @@ _DTYPES = {  # ROS image encoding -> (dtype, channels)
 
 @dataclass
 class Frame:
+    """One image of one stream, with what the camera recorded about it."""
     stream: str
     index: int  # position in the recording (0-based)
     frame_number: int  # camera frame counter; gaps mean dropped frames
@@ -46,21 +51,24 @@ class Frame:
 
 
 def _read_string(buf: bytes, offset: int) -> tuple[str, int]:
+    """A CDR string (length, then text) at `offset` -> (text, offset just after it)."""
     (n,) = struct.unpack_from("<I", buf, offset)
     start = offset + 4
     return buf[start : start + n].rstrip(b"\0").decode("utf-8", "replace"), start + n
 
 
 def _align4(offset: int) -> int:
+    """The next offset at which CDR stores a 4-byte number."""
     return _CDR_HEADER + (offset - _CDR_HEADER + 3) // 4 * 4
 
 
 def _key_values(text: str) -> dict[str, str]:
+    """'a=1;b=2' -> {'a': '1', 'b': '2'} (how the recorder writes metadata)."""
     return dict(kv.split("=", 1) for kv in text.split(";") if "=" in kv)
 
 
 def _decode_image(buf: bytes) -> np.ndarray:
-    """Decode a CDR-serialised sensor_msgs/msg/Image."""
+    """Decode a CDR-serialised sensor_msgs/msg/Image (the ROS image message) to an array."""
     _, off = _read_string(buf, _CDR_HEADER + 8)  # skip stamp, read frame_id
     off = _align4(off)
     height, width = struct.unpack_from("<II", buf, off)
@@ -78,7 +86,10 @@ def _decode_image(buf: bytes) -> np.ndarray:
 
 
 class RealSenseBag:
+    """One recording, opened read-only. Streams are "color" and "depth"."""
+
     def __init__(self, path: str, device: int = 0, sensor: int = 0):
+        """Open the .db3 file at `path`; `device` and `sensor` pick the camera if there are several."""
         self.path = str(path)
         self._db = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True)
         self._topics = dict(self._db.execute("SELECT name, id FROM topics"))
@@ -87,17 +98,21 @@ class RealSenseBag:
         self._index_cache: dict[str, list] = {}
 
     def close(self) -> None:
+        """Close the file."""
         self._db.close()
 
     def __enter__(self) -> "RealSenseBag":
+        """Lets `with RealSenseBag(path) as bag:` close the file at the end."""
         return self
 
     def __exit__(self, *exc) -> None:
+        """Close the file when the `with` block ends."""
         self.close()
 
     # ---- static information -------------------------------------------------
 
     def _string(self, topic: str) -> str:
+        """The text of the first message on a topic."""
         row = self._db.execute(
             "SELECT data FROM messages WHERE topic_id = ? LIMIT 1",
             (self._topics[topic],),
@@ -107,12 +122,14 @@ class RealSenseBag:
         return _read_string(row[0], _CDR_HEADER)[0]
 
     def _stream_topic(self, stream: str) -> str:
+        """The topic prefix under which a stream's messages are stored."""
         if stream not in STREAMS:
             raise ValueError(f"stream must be one of {STREAMS}, got {stream!r}")
         return f"{self._sensor}/{stream.capitalize()}_0"
 
     @property
     def device_info(self) -> dict[str, str]:
+        """Camera name, serial number, firmware version, ..."""
         return _key_values(self._string(f"{self._device}/info"))
 
     @property
@@ -149,6 +166,7 @@ class RealSenseBag:
         }
 
     def camera_matrix(self, stream: str) -> np.ndarray:
+        """The stream's 3x3 intrinsic matrix K (focal lengths and image centre, in pixels)."""
         i = self.stream_info(stream)
         return np.array([[i["fx"], 0, i["ppx"]], [0, i["fy"], i["ppy"]], [0, 0, 1]])
 
@@ -183,15 +201,19 @@ class RealSenseBag:
         return self._index_cache[stream]
 
     def count(self, stream: str) -> int:
+        """Number of frames in a stream."""
         return len(self._index(stream))
 
     def frame_numbers(self, stream: str) -> np.ndarray:
+        """The camera's frame counter for every frame; gaps mean dropped frames."""
         return np.array([int(m["Frame number"]) for _, _, m in self._index(stream)])
 
     def timestamps_ms(self, stream: str) -> np.ndarray:
+        """The camera's timestamp for every frame, ms since the Unix epoch."""
         return np.array([float(m["timestamp"]) for _, _, m in self._index(stream)])
 
     def frame(self, stream: str, index: int) -> Frame:
+        """The frame at `index` of a stream (negative indices count from the end)."""
         row_id, bag_ns, meta = self._index(stream)[index]
         (blob,) = self._db.execute(
             "SELECT data FROM messages WHERE id = ?", (row_id,)
@@ -208,6 +230,7 @@ class RealSenseBag:
 
     def frames(self, stream: str, start: int = 0, stop: int | None = None,
                step: int = 1) -> Iterator[Frame]:
+        """Frames of a stream one after another, like `range(start, stop, step)`."""
         for i in range(*slice(start, stop, step).indices(self.count(stream))):
             yield self.frame(stream, i)
 
@@ -233,6 +256,7 @@ class RealSenseBag:
     # ---- overview -----------------------------------------------------------
 
     def summary(self) -> str:
+        """A few lines of text about the recording: device, streams, dropped frames."""
         dev = self.device_info
         lines = [
             f"{self.path}",
