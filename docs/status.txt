@@ -15,12 +15,9 @@ can be wiped on reboot; their briefs are in todo.txt, "Investigations handed to 
   Scratch root: /tmp/claude-1000/s/469672022826/scratchpad/
   1 tracker seeding: finished and in the repo (findings.txt).
   10 code clean-up: DONE and committed (0f9095f), see findings 2027-01-01.
-  11 canvas comparison as refinement (RUNNING, started 2027-01-01): per-frame front view of the canvas with a
-    depth-based occlusion mask -> for each mark piece the interval [last seen clean, first seen marked] ->
-    used in the smoother instead of stroke windows, to remove missed contacts (coverage now 0.84 / 0.73).
-    Edits modules/, does not commit; scratch agent_render2/, keeps data/agent_results/canvas_compare/.
-    When it reports: rerun evaluate.py, compare with data/agent_results/cleanup/evaluate_output.txt, write
-    findings, commit if not worse.
+  11 canvas comparison as refinement: DONE and committed, see findings 2027-01-01. No agents are running.
+    Next candidates: render the tool into the front view to mask the tip (tightens intervals), tip covariance,
+    3D simulated replay in the repo with the latest trajectory.
   6 physics clay model: DONE, see findings 2027-01-01 (works, 200x real time, not yet trustworthy;
     heightfield stays default, physics opt-in). Output in data/agent_results/mpm/.
   7 SAM 2 vs SAM 3: DONE, see findings 2027-01-01 (equal accuracy with a box or text prompt; use SAM 3 text,

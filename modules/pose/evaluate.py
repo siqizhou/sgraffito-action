@@ -11,6 +11,9 @@ every FOLDS-th stroke hidden from it. Per recording it prints:
     mark coverage       share of the mark pixels the carving path passes within 2 mm of: all pixels, and
                         the first 20 % of each mark (stroke starts); then the same per stroke, averaged,
                         when the stroke's marks were hidden
+    pieces carved       the groove centre lines cut into pieces (strokes/grooves.py): share the carving path
+                        passes within 2 mm of, at any time, and "on time" = inside the interval in which the
+                        canvas shows the piece being carved (strokes/timing.py); then the same held out
     off the marks       share of carving frames more than 3 mm from every mark
     within 2 sigma      share of held-out contact frames whose distance to the marks (beyond half a mark
                         width) is within twice the uncertainty the smoother reports
@@ -37,6 +40,7 @@ sys.path[0] = str(Path(__file__).resolve().parents[1])
 from pose.cache import StageCache  # noqa: E402
 from pose.smoother import Smoothed, smooth  # noqa: E402
 from strokes import mark_distance, mark_points  # noqa: E402
+from strokes.grooves import mark_lines, pieces  # noqa: E402
 
 FOLDS = 3                   # stroke i is hidden in fold i % FOLDS
 NEAR_SURFACE_M = 0.003      # "fixed" contact: the first estimator's tip is this close to the surface
@@ -52,10 +56,13 @@ def load(recording_path: str) -> dict:
     names = [key.removeprefix("weight_") for key in smoothed.files if key.startswith("weight_")]    # pipeline order
     tracks = {name: np.load(pose / f"trajectory_{name}.npz") for name in names}
     times, stroke_id = smoothed["time_s"], smoothed["stroke"]
+    marks = mark_points(cache.load("6_strokes")[0], cache.load("2_canvas"))
+    carved_s = cache.load("6_carving_times").interval_s
+    grooves, groove_sigma = mark_lines(marks)
     gaps = times[1:][np.diff(times) > 1.5 * np.median(np.diff(times))]               # times after dropped frames
     return dict(times=times, stroke_id=stroke_id, tip_in_tool=cache.load("4_tool_model").tip,
                 measurements={name: track["T_canvas_tool"] for name, track in tracks.items()},
-                marks=mark_points(cache.load("6_strokes")[0], cache.load("2_canvas")),
+                marks=marks, carved_s=carved_s, pieces=pieces(grooves, carved_s, groove_sigma),
                 burst=np.array([np.any(np.abs(gaps - t) < 0.5) for t in times]),
                 fixed=(np.abs(tracks[names[0]]["tip_smooth_m"][:, 2]) < NEAR_SURFACE_M) & (stroke_id > 0))
 
@@ -67,22 +74,28 @@ def fit(job: tuple[str, int]) -> tuple[Smoothed, float]:
     data = load(recording_path)
     marks = {index: points for index, points in data["marks"].items() if index % FOLDS != fold}
     start = time.time()
-    result = smooth(data["times"], data["measurements"], data["stroke_id"], marks, data["tip_in_tool"])
+    result = smooth(data["times"], data["measurements"], data["stroke_id"], marks, data["carved_s"],
+                    data["tip_in_tool"])
     return result, time.time() - start
 
 
-def coverage(tip: np.ndarray, contact: np.ndarray, stroke_id: np.ndarray, marks: dict) -> tuple[dict, float]:
+def coverage(tip: np.ndarray, contact: np.ndarray, data: dict) -> tuple[dict, dict, float]:
     """Per stroke, which of its mark pixels the carving path covers, and which pixels are in the first 20 %
-    of the mark, counted along the mark in the direction it was drawn: two (pixels,) bool arrays. Also the
-    share of carving frames that are off every mark. `tip`: (N, 3) metres; `contact`: (N,) probability."""
+    of the mark, counted along the mark in the direction it was drawn: two (pixels,) bool arrays. Per stroke,
+    which pieces of its centre line the carving path covers at any time, and inside the piece's interval:
+    two (pieces,) bool arrays. Also the share of carving frames that are off every mark.
+    `tip`: (N, 3) metres; `contact`: (N,) probability; `data`: from `load`."""
+    times, stroke_id, marks = data["times"], data["stroke_id"], data["marks"]
     on = (contact > 0.5) & np.isfinite(tip[:, 0])
     xy = tip[:, :2] * 1e3
-    path = [xy[on]]
+    path, path_time = [xy[on]], [times[on]]
     for k in np.nonzero(on[:-1] & on[1:])[0]:             # fill in between neighbouring carving frames, every 0.5 mm
         steps = int(np.linalg.norm(tip[k + 1, :2] - tip[k, :2]) * 1e3 / 0.5)
         if steps > 1:
-            path.append((tip[k, :2] + np.linspace(0, 1, steps + 1)[1:-1, None] * (tip[k + 1, :2] - tip[k, :2])) * 1e3)
-    tree = cKDTree(np.concatenate(path))
+            share = np.linspace(0, 1, steps + 1)[1:-1]
+            path.append((tip[k, :2] + share[:, None] * (tip[k + 1, :2] - tip[k, :2])) * 1e3)
+            path_time.append(times[k] + share * (times[k + 1] - times[k]))
+    tree, path_time = cKDTree(np.concatenate(path)), np.concatenate(path_time)
     per_stroke = {}
     for index, points in marks.items():
         if len(points) < 3:
@@ -94,8 +107,13 @@ def coverage(tip: np.ndarray, contact: np.ndarray, stroke_id: np.ndarray, marks:
             along = -along                                 # the tip moved the other way along the mark
         first = (along - along.min()) / max(np.ptp(along), 1e-9) < 0.2
         per_stroke[index] = (tree.query(points)[0] < REACH_MM, first)
+    per_piece = {}
+    for index, (centres, interval, _) in data["pieces"].items():
+        passes = [path_time[near] for near in tree.query_ball_point(centres * 1e3, REACH_MM)]
+        on_time = [np.any((t >= clean) & (t <= marked)) for t, (clean, marked) in zip(passes, interval)]
+        per_piece[index] = (np.array([len(t) > 0 for t in passes]), np.array(on_time))
     off = cKDTree(np.concatenate(list(marks.values()))).query(xy[on])[0] > OFF_MM
-    return per_stroke, float(off.mean()) if on.any() else 0.0
+    return per_stroke, per_piece, float(off.mean()) if on.any() else 0.0
 
 
 def evaluate(recording_path: str, pool: Pool) -> None:
@@ -108,12 +126,13 @@ def evaluate(recording_path: str, pool: Pool) -> None:
 
     # Held out: every stroke's frames from the fit that did not see that stroke's marks.
     tip, contact, cov = full.tip_m.copy(), full.contact.copy(), full.tip_cov.copy()
-    held_coverage = {}
+    held_coverage, held_pieces = {}, {}
     for fold, (result, _) in enumerate(folds):
         frames = (stroke_id > 0) & (stroke_id % FOLDS == fold)
         tip[frames], contact[frames], cov[frames] = result.tip_m[frames], result.contact[frames], result.tip_cov[frames]
-        per_stroke = coverage(result.tip_m, result.contact, stroke_id, marks)[0]
+        per_stroke, per_piece, _ = coverage(result.tip_m, result.contact, data)
         held_coverage.update({index: masks for index, masks in per_stroke.items() if index % FOLDS == fold})
+        held_pieces.update({index: masks for index, masks in per_piece.items() if index % FOLDS == fold})
     distance = mark_distance(tip, stroke_id, marks)
     sets = {"fixed": data["fixed"], "own": (contact > 0.5) & (stroke_id > 0)}
     splits = {"all": np.ones(len(burst), bool), "clear": ~burst, "burst": burst}
@@ -123,12 +142,16 @@ def evaluate(recording_path: str, pool: Pool) -> None:
             print(f"  held-out distance  {set_name:5s} {split_name:5s}  n {len(d):4d}  median {np.median(d):5.2f}  "
                   f"p90 {np.percentile(d, 90):5.2f}  over 10 mm {int((d > 10).sum()):3d}")
 
-    per_stroke, off = coverage(full.tip_m, full.contact, stroke_id, marks)
+    per_stroke, per_piece, off = coverage(full.tip_m, full.contact, data)
     covered, first = (np.concatenate(masks) for masks in zip(*per_stroke.values()))
     held_all = np.mean([c.mean() for c, _ in held_coverage.values()])
     held_first = np.mean([c[f].mean() for c, f in held_coverage.values()])
     print(f"  mark coverage      all {covered.mean():.3f}  first 20 % {covered[first].mean():.3f}   held out, mean "
           f"over strokes: all {held_all:.3f}  first 20 % {held_first:.3f}")
+    any_time, on_time = (np.concatenate(masks) for masks in zip(*per_piece.values()))
+    held_any, held_on = (np.mean([masks[i].mean() for masks in held_pieces.values()]) for i in (0, 1))
+    print(f"  pieces carved      any time {any_time.mean():.3f}  on time {on_time.mean():.3f}   held out, mean "
+          f"over strokes: any time {held_any:.3f}  on time {held_on:.3f}  ({len(any_time)} pieces)")
     print(f"  off the marks      {off:.4f} of carving frames")
 
     sigma = np.sqrt(np.linalg.eigvalsh(np.nan_to_num(cov, nan=1e6))[:, -1]) * 1e3        # largest axis, mm

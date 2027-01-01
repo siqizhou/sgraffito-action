@@ -40,7 +40,8 @@ Stages:
     3 marker_cube      cube calibration and a marker-based tool pose per frame
     4 tool_model       tip + handle calibration, mesh for FoundationPose
     5 foundation_pose  a second tool pose per frame, from the FoundationPose network (needs the GPU)
-    6 strokes          strokes, from the marks appearing on the canvas, and their depth
+    6 strokes          strokes, from the marks appearing on the canvas, their depth, and when each mark
+                       pixel was carved (seen frame by frame, hand and tool masked by depth)
     7 trajectory       per estimator: tip refitted to the marks, tip in the canvas frame;
                        then one smoothed trajectory from all estimators (pose/smoother.py)
     8 page             the HTML page
@@ -73,8 +74,8 @@ from pose.rgbd import RgbdRecording  # noqa: E402
 from pose.smoother import smooth  # noqa: E402
 from pose.tool_model import ToolModel, build_mesh, calibrate_tip, measure_handle, silhouette  # noqa: E402
 from pose.trajectory import build_trajectory, tip_poses  # noqa: E402
-from strokes import (align_tip, detect_strokes, estimator_agreement, map_mm_per_px, mark_distance,  # noqa: E402
-                     mark_points, measure_depth)
+from strokes import (align_tip, carving_times, detect_strokes, estimator_agreement, map_mm_per_px,  # noqa: E402
+                     mark_distance, mark_points, measure_depth)
 
 
 def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool = True,
@@ -98,8 +99,8 @@ def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool =
     if use_foundation_pose:
         fp_result = stage_foundation_pose(recording, mesh, mesh_path, marker_poses, faces, cache, mesh_parts)
         estimates["foundation_pose"] = fp_result.T_cam_tool
-    strokes, depth = stage_strokes(recording, canvas, cache)
-    trajectories, agreement = stage_trajectory(recording, canvas, tool, estimates, strokes, depth, config, out)
+    strokes, depth, carved = stage_strokes(recording, canvas, cache)
+    trajectories, agreement = stage_trajectory(recording, canvas, tool, estimates, strokes, depth, carved, config, out)
     return stage_page(recording_path, recording, canvas, tool, faces, estimates, trajectories, fp_result, mesh,
                       strokes, depth, agreement, cache)
 
@@ -190,7 +191,8 @@ def stage_foundation_pose(recording, mesh, mesh_path, marker_poses, faces, cache
 
 
 def stage_strokes(recording, canvas, cache):
-    """Stage 6: the strokes (`strokes.StrokeResult`) and their depth (`strokes.StrokeDepth`)."""
+    """Stage 6: the strokes (`strokes.StrokeResult`), their depth (`strokes.StrokeDepth`), and when each
+    mark pixel was carved (`strokes.CarvingTimes`)."""
     print("6 strokes")
 
     def compute():
@@ -203,10 +205,15 @@ def stage_strokes(recording, canvas, cache):
           f"drawing in {int((strokes.stroke_id > 0).sum())}/{len(recording)} frames")
     print(f"  clay {depth.clay_thickness_mm:.1f} mm above the marker plane, cut depth "
           f"{np.nanmedian(depth.cut_mm):.1f} mm median (sensor noise {depth.cut_noise_mm:.1f} mm)")
-    return strokes, depth
+    carved = cache.get("6_carving_times", lambda: carving_times(recording, canvas, strokes))
+    width = np.concatenate([np.diff(interval, axis=1)[:, 0] for interval in carved.interval_s.values()])
+    print(f"  carving times: hand and tool are above {carved.height_mm[0]:.0f} mm, pixels within "
+          f"{carved.margin_mm:.0f} mm of them are hidden; a mark pixel goes from seen clean to seen marked in "
+          f"{np.median(width):.2f} s (median), {np.percentile(width, 90):.2f} s (90th percentile)")
+    return strokes, depth, carved
 
 
-def stage_trajectory(recording, canvas, tool, estimates, strokes, depth, config, out: Path):
+def stage_trajectory(recording, canvas, tool, estimates, strokes, depth, carved, config, out: Path):
     """Stage 7: writes trajectory_<estimator>.npz, trajectory_smoothed.npz and strokes.npz into `out`.
     Returns the trajectory per estimator (`trajectory.Trajectory`) and, with two estimators, how well
     they agree per stroke (`strokes.StrokeAgreement`), else None."""
@@ -230,8 +237,10 @@ def stage_trajectory(recording, canvas, tool, estimates, strokes, depth, config,
               f"path to marks {alignment.before_mm:.1f} -> {alignment.after_mm:.1f} mm (median, "
               f"{alignment.frames} stroke frames)")
 
-    # One estimate from all of it: every estimator's tool pose, smooth motion, and the canvas (pose/smoother.py).
-    smoothed = smooth(times, {name: t.T_canvas_tool for name, t in trajectories.items()}, stroke_id, marks, tool.tip)
+    # One estimate from all of it: every estimator's tool pose, smooth motion, and the canvas as it was seen
+    # frame by frame (pose/smoother.py).
+    smoothed = smooth(times, {name: t.T_canvas_tool for name, t in trajectories.items()}, stroke_id, marks,
+                      carved.interval_s, tool.tip)
     T_canvas_tip, quaternion = tip_poses(smoothed.T_canvas_tool, smoothed.tip_in_tool_m)
     known = geo.has_pose(smoothed.T_canvas_tool)          # frames between the first and last pose measurement
     tip_sigma = np.full(n, np.nan)

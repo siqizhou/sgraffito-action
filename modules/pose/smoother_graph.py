@@ -66,7 +66,7 @@ def carving_error(k: int, centre_xy: np.ndarray, groove_sigma: float, groove=Non
     """While carving in frame k: the height of the tip above the (slightly tilted) clay surface and, if the
     stroke's `groove` (strokes/grooves.py) is known, its distance from the centre line: across it, and beyond
     where it ends. The surface is z = tilt . (xy - centre_xy)."""
-    tree, centre, across, along = groove or (None,) * 4
+    tree, centre, across, along = (groove or (None,) * 4)[:4]
 
     def error(this, values, H):
         point, d_pose, d_tip = tip_of(values.atPose3(X(k)), values.atPoint3(TIP))

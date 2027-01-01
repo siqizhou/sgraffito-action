@@ -106,10 +106,15 @@ def mark_points(strokes: StrokeResult, canvas) -> dict[int, np.ndarray]:
     return points
 
 
-def _darkness(rgb: np.ndarray, surround_px: float) -> np.ndarray:
-    """How much darker each pixel is than its surroundings. Unaffected by exposure changes and soft shadows."""
+def _darkness(rgb: np.ndarray, surround_px: float, seen: np.ndarray | None = None) -> np.ndarray:
+    """How much darker each pixel is than its surroundings. Unaffected by exposure changes and soft shadows.
+    `seen`: if given, only the pixels where it is True count as surroundings (not a hand next to the pixel)."""
     brightness = cv2.GaussianBlur(rgb.astype(np.float32).mean(2), (0, 0), 1.0)
-    return cv2.GaussianBlur(brightness, (0, 0), surround_px) - brightness
+    if seen is None:
+        return cv2.GaussianBlur(brightness, (0, 0), surround_px) - brightness
+    weight = seen.astype(np.float32)
+    return (cv2.GaussianBlur(brightness * weight, (0, 0), surround_px)
+            / np.maximum(cv2.GaussianBlur(weight, (0, 0), surround_px), 1e-3) - brightness)
 
 
 def _smooth(rgb: np.ndarray) -> np.ndarray:

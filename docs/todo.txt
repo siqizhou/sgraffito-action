@@ -163,3 +163,11 @@ From the code clean-up (2027-01-01)
    - per mark piece: time interval [last seen clean, first seen marked] in seconds
    - use it in the smoother in place of stroke-detector windows (coverage factor inside the interval, carving prior)
    - measure interval widths first; one configuration, no tuning; evaluate.py before vs after; no commit
+
+From the canvas comparison (2027-01-01)
+[] mask the tool tip in the front view by rendering the tool from its pose (the tip looks like a mark; closes intervals 2-5 mm early)
+[] trial 2 strokes 19, 7, 20 (pieces on time 0.35 / 0.64 / 0.69); stray pixels assigned to the wrong stroke (7, 13, 19)
+[] held-out evaluation falls back on stroke windows; make it test the canvas evidence
+[] tip point still moves between versions (trial 2: 30.2 -> 28.2 mm); covariance too small
+[] shorten smoother.py (398 lines)
+[] check the "first 20 frames show no hand" assumption on other recordings

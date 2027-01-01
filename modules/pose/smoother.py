@@ -22,9 +22,13 @@ What is known, each with its uncertainty (where each number comes from is in bra
     carving      while carving, the tip is on the clay surface [within SmootherConfig.cut_depth_m] and on the
                  centre line of a mark, neither beside it nor beyond its ends [groove spread: from the mark pixels]
     marks        every piece of every mark was carved: the carving path passes over it [same groove spread]
+    canvas       the camera saw each piece of mark clean until one time and marked from another
+                 (strokes/timing.py) [no number of its own; pieces are one groove spread long]
 
-The last two are the two directions of comparing the canvas the trajectory would carve with the canvas that
-was observed: a carved groove needs a mark under it, and a mark needs a carved groove over it.
+The canvas the trajectory would carve is compared with the canvas the camera saw, both ways and frame by
+frame: a carved groove needs a mark under it that is not seen clean afterwards, and a mark needs a carved
+groove over it in the interval in which it appeared. That interval also says when carving happened, so the
+stroke detector's time windows are not needed (they are used only for strokes that have no marks).
 
 How it is solved
     1  Motion + estimators only (Gauss-Newton on the GTSAM graph: solve a straight-line approximation of the
@@ -33,11 +37,16 @@ How it is solved
        estimator and the lowest cost is kept. Pose covariances are kept too.
     2  Passes until the carving probabilities stop changing:
        E  carving probability per frame: is the tip, as step 1 places it (with its covariance and that of the
-          tip point), on the surface and on a mark? Against "anywhere", with the share of carving frames inside
-          and outside the stroke windows estimated along the way. Judging from step 1 rather than from the
-          current solution keeps a frame from confirming its own pull towards the clay.
+          tip point), on the surface and on a groove that exists at that time? Against "anywhere", with the
+          share of carving frames estimated along the way, separately for frames where the mark under the tip
+          is just appearing and for the rest. Judging from step 1 rather than from the current solution
+          keeps a frame from confirming its own pull towards the clay.
+          Then every piece of mark names the frame that carved it: the one in its interval that fits it
+          best. That frame is carving, whatever its own height says: this is how a contact the pose
+          estimate missed comes back from the canvas.
        M  everything together: the graph of step 1 + calibration + carving factors weighted by their
-          probability + mark-coverage factors; solved for poses, tip, tilt and offsets at once.
+          probability + one coverage factor per piece, on the frame that carved it; solved for poses, tip,
+          tilt and offsets at once.
     3  Tip position and covariance per frame from the marginals of the final graph.
 
 Frames before the first and after the last pose measurement are not estimated (NaN).
@@ -55,7 +64,7 @@ from gtsam import Pose3
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
-from strokes.grooves import Groove, mark_lines
+from strokes.grooves import Groove, mark_lines, pieces
 
 from . import geometry as geo
 from .smoother_graph import (CAUCHY, O, TILT, TIP, V, X, carving_error, measurement_error, optimize, robust,
@@ -91,20 +100,26 @@ class Smoothed:
 class Clay(NamedTuple):
     """What a carving tip has to agree with."""
     grooves: dict[int, Groove]            # per stroke that left marks, its centre line (strokes/grooves.py)
+    pieces: dict[int, tuple]              # per stroke: its pieces (p, 2), when each was carved (p, 2), and the
+                                          # piece of every centre-line point (m,); see `grooves.pieces`
     groove_sigma: float                   # spread of the mark pixels about their centre line, metres
     centre_xy: np.ndarray                 # (2,) the surface is z = tilt . (xy - centre_xy)
     variance: np.ndarray                  # (3,) of a carving tip, m^2: height, across the groove, beyond its ends
 
 
 def smooth(times: np.ndarray, measurements: dict[str, np.ndarray], stroke_id: np.ndarray,
-           marks: dict[int, np.ndarray], tip_in_tool_m: np.ndarray, config: SmootherConfig | None = None) -> Smoothed:
+           marks: dict[int, np.ndarray], carved_s: dict[int, np.ndarray], tip_in_tool_m: np.ndarray,
+           config: SmootherConfig | None = None) -> Smoothed:
     """Estimate the tool pose, the tip and the carving probability in every frame (see the module docstring).
 
     times          (N,) frame times, seconds
     measurements   per estimator, (N, 4, 4) tool poses in the canvas frame, NaN where missing. Any number of
                    estimators; the result is in the tool frame of the first one
-    stroke_id      (N,) the stroke whose mark is appearing in each frame, 0 if none
+    stroke_id      (N,) the stroke whose mark is appearing in each frame, 0 if none. Only used for strokes
+                   that are not in `marks`: there is no other hint of when they were carved
     marks          per stroke, (n, 2) canvas positions of its mark pixels, millimetres
+    carved_s       per stroke, (n, 2) when each of those pixels was carved: the times it was last seen clean
+                   and first seen marked, seconds (strokes/timing.py)
     tip_in_tool_m  (3,) the tip in the tool frame, from the tool calibration
     """
     config = config or SmootherConfig()
@@ -133,23 +148,27 @@ def smooth(times: np.ndarray, measurements: dict[str, np.ndarray], stroke_id: np
 
     # 2. Carving: the tip point and the surface tilt join the unknowns; E and M passes.
     centre_xy = np.median([pose.transformFrom(tip0)[:2] for pose in free_pose], 0)   # the middle of the work area
-    clay = Clay(grooves, groove_sigma, centre_xy, np.array([config.cut_depth_m, groove_sigma, groove_sigma]) ** 2)
-    candidates = _candidate_strokes(times, stroke_id)
+    clay = Clay(grooves, pieces(grooves, carved_s, groove_sigma), groove_sigma, centre_xy,
+                np.array([config.cut_depth_m, groove_sigma, groove_sigma]) ** 2)
+    unmarked = _in_unmarked_stroke(times, stroke_id, grooves)
     values.insert(TIP, tip0)
     values.insert(TILT, np.zeros(2))
     base.add(gtsam.PriorFactorPoint3(TIP, tip0, gtsam.noiseModel.Isotropic.Sigma(3, config.tip_sigma_m)))
     base.add(gtsam.PriorFactorVector(TILT, np.zeros(2), gtsam.noiseModel.Isotropic.Sigma(2, 0.1)))  # weak: keeps it set
-    inside = stroke_id > 0                                # frames inside a stroke window
     prior, contact, tip_cov, graph = np.full(n, 0.5), np.zeros(n), config.tip_sigma_m ** 2 * np.eye(3), base
     for _ in range(config.passes):
         tip_in_tool, tilt = values.atPoint3(TIP), values.atVector(TILT)
         tip, cov = _free_tips(free_pose, free_cov, tip_in_tool, tip_cov)
-        stroke = _carved_stroke(tip[:, :2], candidates, grooves)
-        before, contact = contact, _carving_probability(tip, cov, stroke, tilt, prior, clay)            # E
-        share = np.where(inside, contact[inside].mean() if inside.any() else 0, contact[~inside].mean())
-        prior = np.clip(share, 1e-3, 1 - 1e-3)
+        stroke, point, fresh = _groove_under(tip[:, :2], times, clay)
+        stroke, fresh = np.where(unmarked, 0, stroke), np.where(unmarked, stroke_id > 0, fresh)
+        before, contact = contact, _carving_probability(tip, cov, stroke, point, tilt, prior, clay)     # E
+        carver = _carvers(tip, cov, times, tilt, clay)
+        contact[carver[carver >= 0]] = 1.0                # the canvas shows these frames carving
+        # The share of carving frames, where a mark is appearing under the tip and elsewhere, is estimated too.
+        share = [contact[group].mean() if group.any() else 0.5 for group in (fresh, ~fresh)]
+        prior = np.clip(np.where(fresh, *share), 1e-3, 1 - 1e-3)
         path = np.array([values.atPose3(X(k)).transformFrom(tip_in_tool)[:2] for k in range(n)])
-        graph = _carving_graph(base, path, contact, stroke, clay)                                       # M
+        graph = _carving_graph(base, path, times, contact, stroke, carver, clay)                        # M
         values = optimize(graph, values, *solver)
         tip_cov = gtsam.Marginals(graph, values).marginalCovariance(TIP)
         if np.abs(contact - before).max() < config.contact_tolerance:
@@ -244,42 +263,59 @@ def _free_tips(free_pose, free_cov, tip_in_tool, tip_cov) -> tuple[np.ndarray, n
     return tip, cov
 
 
-def _candidate_strokes(times, stroke_id) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Per frame, the strokes it could be carving: the one whose window it is in or that ended last, the
-    one whose window comes next, and the one whose window is nearest in time."""
-    n, in_window = len(times), np.nonzero(stroke_id > 0)[0]
+def _in_unmarked_stroke(times, stroke_id, grooves) -> np.ndarray:
+    """Per frame, True if the stroke window nearest in time belongs to a stroke without marks. The canvas
+    says nothing about such a stroke, so only the tip's height can tell whether it is carving then."""
+    in_window = np.nonzero(stroke_id > 0)[0]
     if not len(in_window):
-        return (np.zeros(n, int),) * 3
-    at = lambda position: stroke_id[in_window[np.clip(position, 0, len(in_window) - 1)]]
-    last = at(np.searchsorted(in_window, np.arange(n), "right") - 1)
-    following = at(np.searchsorted(in_window, np.arange(n), "left"))
-    by_time = stroke_id[in_window[np.abs(times[in_window][:, None] - times[None]).argmin(0)]]
-    return last, following, by_time
+        return np.zeros(len(times), bool)
+    nearest = stroke_id[in_window[np.abs(times[in_window][:, None] - times[None]).argmin(0)]]
+    return ~np.isin(nearest, list(grooves))
 
 
-def _carved_stroke(tip_xy, candidates, grooves) -> np.ndarray:
-    """Per frame, the stroke the tip would be carving. Stroke windows start late (the hand hides the
-    fresh mark), so of the last and the next stroke it is the one whose groove is nearer to the tip;
-    if either of them left no marks, the stroke nearest in time."""
-    last, following, by_time = candidates
-    to_groove = {index: groove.tree.query(tip_xy)[0] for index, groove in grooves.items()}
-    distance = lambda strokes: np.array([to_groove[s][k] if s in to_groove else np.inf for k, s in enumerate(strokes)])
-    both_marked = np.isin(last, list(grooves)) & np.isin(following, list(grooves))
-    return np.where(both_marked, np.where(distance(last) <= distance(following), last, following), by_time)
+def _groove_under(tip_xy, times, clay: Clay) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per frame, the groove point nearest to the tip among the points that exist at that time: a piece
+    seen clean later has not been carved yet, so the tip cannot be carving there. Returns, (n,) each: the
+    point's stroke (0 if no groove exists yet), its number on that stroke's centre line, and whether its
+    piece is being carved at that time (it has not been seen marked before)."""
+    n = len(times)
+    nearest, stroke, point, fresh = np.full(n, np.inf), np.zeros(n, int), np.zeros(n, int), np.zeros(n, bool)
+    for index, groove in clay.grooves.items():
+        _, interval, member = clay.pieces[index]
+        clean, marked = interval[member].T
+        distance = np.linalg.norm(tip_xy[:, None] - groove.centre[None], axis=2)
+        distance[times[:, None] < clean[None]] = np.inf
+        i = distance.argmin(1)
+        nearer = distance[np.arange(n), i] < nearest
+        nearest[nearer], stroke[nearer], point[nearer] = distance[nearer, i[nearer]], index, i[nearer]
+        fresh[nearer] = times[nearer] <= marked[i[nearer]]
+    return stroke, point, fresh
 
 
-def _carving_probability(tip, cov, stroke, tilt, prior, clay: Clay) -> np.ndarray:
+def _groove_at(clay: Clay, index: int, time: float) -> Groove | None:
+    """The part of a stroke's groove that exists at a time (see `_groove_under`); None for no stroke."""
+    if index not in clay.grooves:
+        return None
+    groove, (_, interval, member) = clay.grooves[index], clay.pieces[index]
+    exists = interval[member, 0] <= time
+    if exists.all():
+        return groove
+    return Groove(cKDTree(groove.centre[exists]), *(part[exists] for part in groove[1:]))
+
+
+def _carving_probability(tip, cov, stroke, point, tilt, prior, clay: Clay) -> np.ndarray:
     """E step: per frame, the probability that the tip is carving, given where step 1 puts it (`tip`, `cov`).
-    A carving tip misses "on the surface, on the centre line of its stroke's groove, not beyond its ends" only
+    A carving tip misses "on the surface, on the centre line of the groove under it, not beyond its ends" only
     by `clay.variance` plus its own uncertainty; a tip that is not carving can be anywhere in the range seen.
+    `stroke`, `point`: the groove point under the tip (`_groove_under`).
     `prior`: (n,) probability of carving before looking at the tip."""
     n, marked = len(tip), np.isin(stroke, list(clay.grooves))
     miss, rows = np.zeros((n, 3)), np.zeros((n, 3, 3))            # the three misses, and their derivatives by the tip
     miss[:, 0] = tip[:, 2] - (tip[:, :2] - clay.centre_xy) @ tilt
     rows[:, 0] = [-tilt[0], -tilt[1], 1.0]
-    for index, (tree, centre, across, along) in clay.grooves.items():
+    for index, (_, centre, across, along, _) in clay.grooves.items():
         frames = np.nonzero(stroke == index)[0]
-        i = tree.query(tip[frames, :2])[1]
+        i = point[frames]
         ahead = ((tip[frames, :2] - centre[i]) * along[i]).sum(1)
         miss[frames, 1] = ((tip[frames, :2] - centre[i]) * across[i]).sum(1)
         miss[frames, 2] = ahead - np.clip(ahead, -clay.groove_sigma, clay.groove_sigma)
@@ -294,24 +330,41 @@ def _carving_probability(tip, cov, stroke, tilt, prior, clay: Clay) -> np.ndarra
     return on / (on + off)
 
 
-def _carving_graph(base, path, contact, stroke, clay: Clay) -> gtsam.NonlinearFactorGraph:
+def _carvers(tip, cov, times, tilt, clay: Clay) -> np.ndarray:
+    """Per piece of every groove (in the order of `clay.pieces`), the frame that carved it. The canvas shows
+    that the piece was carved inside its interval, so it is the frame of that interval whose tip, as step 1
+    places it (`tip`, `cov`), fits "on the surface, at the piece" best. -1 if the interval holds no frame."""
+    height = tip[:, 2] - (tip[:, :2] - clay.centre_xy) @ tilt
+    rows = np.array([[-tilt[0], -tilt[1], 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    S = rows @ cov @ rows.T + np.diag(clay.variance)
+    S_inverse, log_volume = np.linalg.inv(S), np.log(np.linalg.det(S))
+    carvers = []
+    for pieces, interval, _ in clay.pieces.values():
+        for piece, (clean, marked) in zip(pieces, interval):
+            frames = np.nonzero((times >= clean) & (times <= marked))[0]
+            miss = np.column_stack([height[frames], tip[frames, :2] - piece])
+            misfit = np.einsum("ni,nij,nj->n", miss, S_inverse[frames], miss) + log_volume[frames]
+            carvers.append(frames[misfit.argmin()] if len(frames) else -1)
+    return np.array(carvers, int)
+
+
+def _carving_graph(base, path, times, contact, stroke, carver, clay: Clay) -> gtsam.NonlinearFactorGraph:
     """M step's graph: step 1's graph and the calibration, plus
-    - per frame that may be carving, a carving factor, weighted by its probability `contact`;
-    - per piece of every groove (one piece per groove sigma), a coverage factor on the carving frame whose
-      tip is nearest: the piece lies on the carved path. `path`: (n, 2) the tip per frame, current solution."""
+    - per frame that may be carving, a carving factor, weighted by its probability `contact`, against the
+      groove as it exists at that time;
+    - per piece of every groove, a coverage factor on the frame that carved it (`carver`): the piece lies
+      on the path carved then. `path`: (n, 2) the tip per frame, current solution."""
     graph = gtsam.NonlinearFactorGraph(base)
     for k in np.nonzero(contact > 1e-3)[0]:
-        groove = clay.grooves.get(stroke[k])
+        groove = _groove_at(clay, stroke[k], times[k])
         sigmas = np.sqrt(clay.variance[:1 if groove is None else 3] / contact[k])
         graph.add(gtsam.CustomFactor(gtsam.noiseModel.Diagonal.Sigmas(sigmas), [X(k), TIP, TILT],
                                      carving_error(k, clay.centre_xy, clay.groove_sigma, groove)))
-    for index, groove in clay.grooves.items():
-        frames = np.nonzero((stroke == index) & (contact > 0.5))[0]
-        if len(frames) < 2:
-            continue
-        pieces = np.unique(np.round(groove.centre / clay.groove_sigma), axis=0) * clay.groove_sigma
-        for piece, k in zip(pieces, frames[cKDTree(path[frames]).query(pieces)[1]]):
-            back, forth = (k - 1 if k - 1 in frames else k), (k + 1 if k + 1 in frames else k)
+    carving = np.r_[contact > 0.5, False]                        # the False: frame -1 and frame n are not carving
+    pieces = np.concatenate([pieces for pieces, _, _ in clay.pieces.values()]) if clay.pieces else []
+    for piece, k in zip(pieces, carver):
+        if k >= 0:
+            back, forth = (k - 1 if carving[k - 1] else k), (k + 1 if carving[k + 1] else k)
             along = (path[forth] - path[back]) / max(np.linalg.norm(path[forth] - path[back]), 1e-9)
             ahead = (piece - path[k]) @ along
             if (ahead > 0 and forth != k) or (ahead < 0 and back != k):

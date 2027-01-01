@@ -487,3 +487,52 @@ what it means. Open tasks are in todo.txt.
             the per-estimator files, the agreement fields and the page. Kept: removing it changes public outputs.
   Run the evaluation: $FP_PYTHON modules/pose/evaluate.py data/trial1/Recording_1.db3 data/trial2/Recording_2.db3
           (~28 s, needs the stage caches). Reference output: data/agent_results/cleanup/evaluate_output.txt.
+
+2027-01-01  Canvas comparison over time as refinement (missed contacts)  [agent 11]
+  Asked:  use the frame-by-frame comparison of the carved canvas with the seen canvas to find missed contacts
+          and feed them back into the estimate (owner's direction: rendering is the refinement mechanism).
+  Did:    strokes/timing.py (new): per frame, front view of the canvas + a hand/tool mask from depth; each mark
+          pixel is hidden, seen clean or seen marked; per pixel the interval [last seen clean, first seen marked]
+          in seconds (cached as 6_carving_times.pkl; 92 / 135 s once per recording).
+          Smoother: a tip is compared with the groove that exists at that time; the carving prior comes from
+          "the mark under the tip is just appearing" instead of stroke windows; every mark piece names the frame
+          inside its interval that fits it best, and that frame carries the piece's coverage factor.
+          strokes/grooves.py: one centre line per connected patch of mark pixels (was one per stroke).
+          evaluate.py: new line "pieces carved: any time / on time" (centre-line pieces within 2 mm of the
+          carving path; on time = inside the piece's interval).
+  Found:  - The old 84% / 73% "mark coverage" was mostly not missed contact: a pixel-within-2-mm measure cannot
+            reach 100% on a 4-5 mm wide band (ceiling ~0.85). On centre-line pieces the committed code already
+            carved 99.5% (trial1) and 88.5% (trial2).
+          - Trial2 stroke 18 was a centre-line bug: its marks are two parallel lines 17 mm apart, and one line was
+            fitted between them. Fixed: pixel coverage 0.20 -> 0.84, pieces on time 0.01 -> 0.91.
+          - Before -> after (checked by me with evaluate.py, equal to the agent's output):
+              pieces carved any time   trial1 0.995 -> 0.989   trial2 0.885 -> 0.976
+              pieces carved on time    trial1 0.977 -> 0.983   trial2 0.779 -> 0.926
+              mark coverage            trial1 0.842 -> 0.836   trial2 0.734 -> 0.802
+              held-out median / p90    trial1 0.65/3.21 -> 0.58/3.36 mm   trial2 0.55/3.17 -> 0.52/2.82 mm
+              held-out over 10 mm      trial1 0 -> 0           trial2 13 -> 6
+              within 2 sigma           trial1 0.948 -> 0.938   trial2 0.917 -> 0.943
+            Share of the gain (trial2): the centre-line fix gives the coverage (0.734 -> 0.809); the intervals
+            give timing (on time 0.893 -> 0.926), held-out p90 (3.24 -> 2.82) and 2-sigma (0.921 -> 0.943).
+          - Worse: trial1 slightly on coverage, held-out p90, 2-sigma (bursts 0.811 -> 0.789); a few trial2
+            strokes lose pixel coverage (15: 0.80 -> 0.70, 20: 0.73 -> 0.66); a little more 1-2 frame contact
+            flicker; smoother.py is 398 lines; modules/ 3,960 lines.
+          - Interval widths with depth occlusion: median 0.23 s (trial1), 0.83 s (trial2); p90 1.9 / 2.3 s
+            (colour-only was ~1 s median). Tight where the mark is not under the hand; late by the hand margin
+            (7 / 13 mm) where it is.
+          - Limit: the dark tool tip itself looks like a mark and is too low to mask by depth, so an interval can
+            close 2-5 mm early. Therefore intervals date the carving but do not pin the tip position.
+            Masking the tip needs the tool rendered into the front view from the pose (not done).
+          - Pixel brightness over time is unusable (exposure changes when the hand enters); darkness against the
+            surrounding clay works.
+          - Trial2 strokes are carved twice (fast, then retraced slowly).
+          - Trial2 tip point moved 30.2 -> 28.2 mm in x (the known fragile tip point); trial1 has 95 fewer
+            carving frames (those checked were hovering at ~6 mm).
+          - Time-gating the groove ("seen clean later, so not carved yet") has a small, mixed effect; kept as
+            the frame-by-frame direction; two lines to remove.
+  Constants: clay percentiles (95, 99.9) and false-marked rate 0.01 (a chosen tolerance, not physics); height
+          thresholds, image noise, hand margin and groove sigma are measured per recording. No new smoother
+          constants. Assumes the first 20 frames show no hand.
+  Means:  kept and committed. "Pieces carved on time" replaces pixel mark coverage as the read of missed contacts.
+          Remaining misses are in trial2 (on time 0.93; strokes 19, 7, 20) and in the dropped-frame bursts.
+  Kept:   data/agent_results/canvas_compare/ (evaluate_before/after/ablations, figures, pipeline_before/).
