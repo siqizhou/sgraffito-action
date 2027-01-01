@@ -1,0 +1,220 @@
+"""Detect strokes from the marks that appear on the canvas.
+
+Idea: a cut leaves a mark that is darker than the clay around it and stays there.
+Compare the clean canvas at the start of the recording with the finished canvas
+at the end to find the mark pixels, then go through the frames to find when each
+of those pixels turned from clay into mark. The count of marks present (the
+"mark level") climbs while a stroke is being drawn and stays flat in between,
+so each climb is one stroke.
+
+Steps:
+
+    1 front view    warp the canvas to a flat image, 1 px = 1 mm
+    2 mark pixels   darker in the finished canvas than in the clean one
+    3 onset         per mark pixel, the first frame where it looks like a mark
+    4 strokes       the time intervals in which the mark level climbs
+
+Assumptions: the camera does not move, and the first and last frames show the
+canvas with no hand or tool in front of it. Strokes are told apart by the
+pause between them, not by their shape, so they may cross or touch.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import cv2
+import numpy as np
+
+from pose import geometry as geo
+
+
+@dataclass
+class StrokeConfig:
+    mm_per_px: float = 1.0
+    reference_frames: int = 20     # frames averaged at each end of the recording (clean / finished canvas)
+    surround_mm: float = 8.0       # a mark is darker than the clay within about this distance
+    mark_sigmas: float = 5.0       # mark pixel: darkening above this many times the image noise
+    timing_sigmas: float = 10.0    # only these clearly marked pixels are used for timing
+    cover_threshold: float = 10.0  # color change (0-255) that means a hand, tool or its shadow covers the pixel
+    cover_margin_mm: float = 6.0   # also distrust pixels this close to a covered one
+    too_dark: float = 1.5          # ...and pixels darker than the finished mark by this many times its contrast
+    onset_slack_frames: float = 3.0  # a pixel is a mark once it has looked like one for about this many frames
+    border_mm: float = 12.0        # ignore this margin of the canvas (board edge, markers)
+    growth_window_s: float = 0.2   # the mark level's growth is measured over this long
+    min_growth_px_per_s: float = 40.0  # drawing: mark pixels appear faster than this
+    merge_gap_s: float = 0.3       # pauses shorter than this do not split a stroke
+    same_mark_gap_s: float = 2.0   # ...nor do pauses up to this long, if drawing resumes on the same mark
+    same_mark_mm: float = 1.0      # "the same mark": connected to the part already drawn, bridging gaps this small
+    trim_percent: float = 5.0      # a stroke runs from this share of its pixels having appeared to 100 minus it
+    min_stroke_px: int = 50        # a climb of fewer mark pixels is a speck, not a stroke
+
+
+@dataclass
+class Stroke:
+    index: int               # 1-based, in drawing order
+    start_frame: int         # paired-frame indices, inclusive
+    end_frame: int
+    start_s: float
+    end_s: float
+    centre_mm: tuple[float, float]   # (x, y) in the canvas frame
+    extent_mm: tuple[float, float, float, float]  # x min, x max, y min, y max
+    pixels: int              # mark pixels that appeared during the stroke
+
+
+@dataclass
+class StrokeResult:
+    strokes: list[Stroke]
+    stroke_id: np.ndarray    # per frame: index of the stroke being drawn, 0 if none
+    mark_level: np.ndarray   # per frame: mark pixels that have appeared so far
+    mark_pixels: int         # all mark pixels in the finished canvas
+    noise: float             # image noise the thresholds are scaled by (0-255 units)
+    mark_mask: np.ndarray = field(repr=False, default=None)  # front view, True on marks
+    stroke_map: np.ndarray = field(repr=False, default=None)  # front view, stroke index on its mark pixels, else 0
+    clean_rgb: np.ndarray = field(repr=False, default=None)     # front view of the canvas before the first stroke
+    finished_rgb: np.ndarray = field(repr=False, default=None)  # ...and after the last
+
+
+def front_view_homography(canvas, K: np.ndarray, mm_per_px: float) -> tuple[np.ndarray, tuple[int, int]]:
+    """Homography from camera pixels to a front view of the canvas (x right, y up)."""
+    width, height = int(round(canvas.width_m * 1e3 / mm_per_px)), int(round(canvas.height_m * 1e3 / mm_per_px))
+    corners = np.array([[0, 0, 0], [canvas.width_m, 0, 0], [canvas.width_m, canvas.height_m, 0], [0, canvas.height_m, 0]])
+    source = geo.project(geo.transform(canvas.T_cam_canvas, corners), K).astype(np.float32)
+    target = np.array([[0, height - 1], [width - 1, height - 1], [width - 1, 0], [0, 0]], np.float32)
+    return cv2.getPerspectiveTransform(source, target), (width, height)
+
+
+def _darkness(rgb: np.ndarray, surround_px: float) -> np.ndarray:
+    """How much darker each pixel is than its surroundings. Unaffected by exposure changes and soft shadows."""
+    brightness = cv2.GaussianBlur(rgb.astype(np.float32).mean(2), (0, 0), 1.0)
+    return cv2.GaussianBlur(brightness, (0, 0), surround_px) - brightness
+
+
+def _smooth(rgb: np.ndarray) -> np.ndarray:
+    return cv2.GaussianBlur(rgb.astype(np.float32), (0, 0), 3)
+
+
+@dataclass
+class MarkOnsets:
+    """Steps 1-3: the mark pixels of the finished canvas and when each appeared."""
+    marks: np.ndarray        # front view, True on mark pixels
+    rows: np.ndarray         # the clearly marked pixels used for timing...
+    cols: np.ndarray
+    onset: np.ndarray        # ...and the first frame in which each looks like a mark
+    noise: float
+    clean_rgb: np.ndarray    # front view of the canvas before the first stroke...
+    finished_rgb: np.ndarray # ...and after the last
+
+
+def detect_strokes(recording, canvas, config: StrokeConfig | None = None, progress=None) -> StrokeResult:
+    config = config or StrokeConfig()
+    onsets = mark_onsets(recording, canvas, config, progress)
+    return strokes_from_onsets(onsets, recording.times_s, config)
+
+
+def mark_onsets(recording, canvas, config: StrokeConfig, progress=None) -> MarkOnsets:
+    n = len(recording)
+    H, size = front_view_homography(canvas, recording.K, config.mm_per_px)
+    px = lambda mm: mm / config.mm_per_px
+    view = lambda i: cv2.warpPerspective(recording.frame(i).rgb, H, size, flags=cv2.INTER_AREA)
+    darkness = lambda image: _darkness(image, px(config.surround_mm))
+
+    # 2. Mark pixels: darker in the finished canvas than in the clean one.
+    k = config.reference_frames
+    clean_views = [view(i) for i in range(k)]
+    clean = np.mean([darkness(v) for v in clean_views], 0)
+    finished_views = [view(i) for i in range(n - k, n)]
+    finished = np.mean([darkness(v) for v in finished_views], 0)
+    finished_color = _smooth(np.mean(finished_views, 0))
+    gain = finished - clean
+    noise = float(1.4826 * np.median(np.abs(gain - np.median(gain))))
+    marks = cv2.morphologyEx((gain > config.mark_sigmas * noise).astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    border = int(round(px(config.border_mm)))
+    marks[:border] = marks[-border:] = 0
+    marks[:, :border] = marks[:, -border:] = 0
+    marks = marks.astype(bool)
+
+    # 3. Onset of each clearly marked pixel. Per frame it scores as clay (-) or mark (+), 0 while covered.
+    #    The running total of that score falls while the pixel is clay and rises for good once it is a mark.
+    rows, cols = np.nonzero(marks & (gain > config.timing_sigmas * noise))
+    contrast = gain[rows, cols]
+    halfway = clean[rows, cols] + contrast / 2
+    total = np.zeros((n, len(rows)), np.float32)
+    running = np.zeros(len(rows), np.float32)
+    margin = 2 * int(round(px(config.cover_margin_mm))) + 1
+    cover_kernel = np.ones((margin, margin), np.uint8)
+    for i in range(n):
+        image = view(i)
+        covered = (np.abs(_smooth(image) - finished_color).max(2) > config.cover_threshold).astype(np.uint8)
+        covered = cv2.dilate(covered, cover_kernel).astype(bool)[rows, cols]
+        # Evidence is capped at "as dark as the finished mark": anything much darker is a shadow or an
+        # edge of the hand, which says nothing about the clay underneath.
+        evidence = darkness(image)[rows, cols] - halfway
+        covered |= evidence > config.too_dark * contrast
+        running += np.where(covered, 0, np.clip(evidence, -contrast / 2, contrast / 2))
+        total[i] = running
+        if progress:
+            progress(i)
+    # The onset is the last frame where the total is still near its lowest point. "Near" forgives brief
+    # dark moments before the cut (the edge of a finger, the tool's shadow) that would otherwise date it early.
+    near_lowest = total <= total.min(0) + config.onset_slack_frames * contrast / 2
+    onset = np.minimum(n - np.argmax(near_lowest[::-1], 0), n - 1)
+    as_image = lambda views: np.mean(views, 0).round().astype(np.uint8)
+    return MarkOnsets(marks, rows, cols, onset, noise, as_image(clean_views), as_image(finished_views))
+
+
+def strokes_from_onsets(onsets: MarkOnsets, times: np.ndarray, config: StrokeConfig) -> StrokeResult:
+    marks, rows, cols, onset = onsets.marks, onsets.rows, onsets.cols, onsets.onset
+    n, height = len(times), marks.shape[0]
+    px = lambda mm: mm / config.mm_per_px
+
+    # 4. Strokes: intervals where mark pixels appear quickly, i.e. the mark level climbs.
+    mark_level = np.searchsorted(np.sort(onset), np.arange(n), side="right")
+    half = config.growth_window_s / 2
+    before = np.searchsorted(times, times - half, side="left")
+    after = np.searchsorted(times, times + half, side="right") - 1
+    growth = (mark_level[after] - mark_level[np.maximum(before - 1, 0)]) / np.maximum(times[after] - times[before], half)
+    drawing = growth > config.min_growth_px_per_s
+    edges = np.flatnonzero(np.diff(np.r_[False, drawing, False]))
+    intervals = [[int(a), int(b) - 1] for a, b in zip(edges[::2], edges[1::2])]
+    # Which connected mark each timing pixel sits on, to recognise drawing that resumes on the same mark.
+    reach = 2 * int(round(px(config.same_mark_mm))) + 1
+    _, mark_labels = cv2.connectedComponents(cv2.morphologyEx(marks.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((reach, reach), np.uint8)))
+    mark_of_pixel = mark_labels[rows, cols]
+
+    def main_mark(interval) -> int:
+        member = (onset >= interval[0]) & (onset <= interval[1])
+        return int(np.bincount(mark_of_pixel[member]).argmax()) if member.any() else -1
+
+    merged = []
+    for interval in intervals:
+        gap = times[interval[0]] - times[merged[-1][1]] if merged else np.inf
+        same_mark = gap < config.same_mark_gap_s and main_mark(interval) == main_mark(merged[-1])
+        if gap < config.merge_gap_s or same_mark:
+            merged[-1][1] = interval[1]
+        else:
+            merged.append(interval)
+    found = []
+    for start, end in merged:
+        member = (onset >= start) & (onset <= end)
+        if member.sum() < config.min_stroke_px:
+            continue
+        # Trim the slow tails: keep the span in which the middle of the stroke's pixels appeared.
+        start, end = (int(v) for v in np.percentile(onset[member], [config.trim_percent, 100 - config.trim_percent]))
+        x_mm = cols[member] * config.mm_per_px
+        y_mm = (height - 1 - rows[member]) * config.mm_per_px
+        found.append((member, dict(start_frame=start, end_frame=end, start_s=float(times[start]), end_s=float(times[end]),
+                          centre_mm=(float(np.median(x_mm)), float(np.median(y_mm))),
+                          extent_mm=tuple(float(v) for v in np.percentile(x_mm, [2, 98])) +
+                                    tuple(float(v) for v in np.percentile(y_mm, [2, 98])),
+                          pixels=int(member.sum()))))
+    found.sort(key=lambda item: item[1]["start_frame"])
+    strokes = [Stroke(index=i + 1, **fields) for i, (_, fields) in enumerate(found)]
+
+    stroke_id = np.zeros(n, int)
+    stroke_map = np.zeros(marks.shape, np.int16)
+    for stroke, (member, _) in zip(strokes, found):
+        stroke_id[stroke.start_frame:stroke.end_frame + 1] = stroke.index
+        stroke_map[rows[member], cols[member]] = stroke.index
+    return StrokeResult(strokes, stroke_id, mark_level, int(marks.sum()), onsets.noise, marks, stroke_map,
+                        onsets.clean_rgb, onsets.finished_rgb)

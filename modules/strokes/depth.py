@@ -1,0 +1,115 @@
+"""Height of the canvas above its base, and how deep each stroke was cut.
+
+The base is the board the clay sits on: the plane through the three board
+markers. Depth images are turned into a front-view height map above that plane
+(1 px = 1 mm, same grid as the marks), once for the clean canvas at the start of
+the recording and once for the finished canvas at the end.
+
+A stroke's cut depth is how far its groove sits below the clay right next to it,
+in the finished canvas, minus the same measurement on the clean canvas (which
+removes any unevenness that was there before the cut).
+
+The depth sensor is the limit here: `cut_noise_mm` says how large a cut depth
+has to be before it means anything.
+"""
+
+from __future__ import annotations
+
+import warnings
+from dataclasses import dataclass, field
+
+import cv2
+import numpy as np
+
+from pose import geometry as geo
+
+from .marks import StrokeResult, front_view_homography
+
+
+@dataclass
+class DepthConfig:
+    reference_frames: int = 20   # depth frames combined at each end of the recording
+    marker_disc: float = 0.35    # base plane: depth pixels within this share of a marker's side from its centre
+    beside_mm: tuple[float, float] = (3.0, 8.0)  # "the clay next to a stroke": this far from its mark pixels
+    smooth_mm: float = 1.0       # blur applied to the saved height maps
+
+
+@dataclass
+class StrokeDepth:
+    cut_mm: np.ndarray           # per stroke: depth of the groove below the neighbouring clay
+    floor_mm: np.ndarray         # per stroke: height of the groove above the base
+    surface_mm: np.ndarray       # per stroke: height of the neighbouring clay above the base
+    cut_noise_mm: float          # spread of `cut_mm` expected from sensor noise alone
+    clay_thickness_mm: float     # median height of the clean canvas above the base
+    base_tilt_deg: float         # angle between the base plane and the clay surface
+    height_clean_mm: np.ndarray = field(repr=False, default=None)     # front view, NaN where unknown
+    height_finished_mm: np.ndarray = field(repr=False, default=None)
+
+
+def _median_depth(recording, indices) -> np.ndarray:
+    """Per-pixel median depth over some frames, NaN where there is never a reading."""
+    stack = np.stack([recording.frame(i).depth_m for i in indices]).astype(np.float32)
+    stack[stack == 0] = np.nan
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmedian(stack, 0)
+
+
+def base_plane(canvas, depth_m: np.ndarray, K: np.ndarray, marker_disc: float) -> tuple[np.ndarray, float]:
+    """Plane through the three board markers: (normal towards the camera, offset), n.p + offset = 0."""
+    points = []
+    for marker_id, centre in canvas.marker_centres_px.items():
+        u, v = np.round(centre).astype(int)
+        side_px = canvas.marker_sides_m[marker_id] * K[0, 0] / np.nanmedian(depth_m[v - 2:v + 3, u - 2:u + 3])
+        r = max(2, int(marker_disc * side_px))
+        us, vs = np.meshgrid(np.arange(u - r, u + r + 1), np.arange(v - r, v + r + 1))
+        keep = ((us - u) ** 2 + (vs - v) ** 2 <= r * r) & np.isfinite(depth_m[vs, us])
+        points.append(geo.backproject(np.stack([us[keep], vs[keep]], -1), depth_m[vs[keep], us[keep]], K))
+    normal, offset, _ = geo.fit_plane(np.concatenate(points), inlier_m=0.004)
+    return normal, offset
+
+
+def height_map(depth_m: np.ndarray, K: np.ndarray, plane, homography, size) -> np.ndarray:
+    """Front-view image of height above a plane, in millimetres."""
+    normal, offset = plane
+    h, w = depth_m.shape
+    u, v = np.meshgrid(np.arange(w), np.arange(h))
+    height = depth_m * (geo.pixel_rays(np.stack([u, v], -1), K) @ normal) + offset
+    return cv2.warpPerspective((height * 1e3).astype(np.float32), homography, size,
+                               flags=cv2.INTER_NEAREST, borderValue=np.nan)
+
+
+def _median(values: np.ndarray) -> float:
+    values = values[np.isfinite(values)]
+    return float(np.median(values)) if values.size else np.nan
+
+
+def measure_depth(recording, canvas, strokes: StrokeResult, config: DepthConfig | None = None) -> StrokeDepth:
+    config = config or DepthConfig()
+    n, K, k = len(recording), recording.K, config.reference_frames
+    mm_per_px = canvas.width_m * 1e3 / strokes.mark_mask.shape[1]
+    homography, size = front_view_homography(canvas, K, mm_per_px)
+    depth_clean, depth_finished = _median_depth(recording, range(k)), _median_depth(recording, range(n - k, n))
+    plane = base_plane(canvas, depth_finished, K, config.marker_disc)
+    clean = height_map(depth_clean, K, plane, homography, size)
+    finished = height_map(depth_finished, K, plane, homography, size)
+
+    # Per stroke: groove = its mark pixels, neighbouring clay = a band beside them that holds no marks.
+    px = lambda mm: 2 * int(round(mm / mm_per_px)) + 1
+    any_mark = cv2.dilate(strokes.mark_mask.astype(np.uint8), np.ones((px(config.beside_mm[0]),) * 2, np.uint8)) > 0
+    cut, floor, surface, before = [], [], [], []
+    for stroke in strokes.strokes:
+        groove = strokes.stroke_map == stroke.index
+        beside = (cv2.dilate(groove.astype(np.uint8), np.ones((px(config.beside_mm[1]),) * 2, np.uint8)) > 0) & ~any_mark
+        floor.append(_median(finished[groove]))
+        surface.append(_median(finished[beside]))
+        before.append(_median(clean[beside]) - _median(clean[groove]))   # "groove" before it was cut: noise
+        cut.append(surface[-1] - floor[-1] - before[-1])
+    cut, before = np.array(cut), np.array(before)
+
+    blur = lambda image: cv2.GaussianBlur(image, (0, 0), config.smooth_mm / mm_per_px) if config.smooth_mm else image
+    tilt = np.degrees(np.arccos(min(1.0, abs(float(plane[0] @ canvas.T_cam_canvas[:3, 2])))))
+    return StrokeDepth(cut_mm=cut, floor_mm=np.array(floor), surface_mm=np.array(surface),
+                       cut_noise_mm=float(np.sqrt(2) * np.nanstd(before)) if len(before) > 1 else np.nan,
+                       clay_thickness_mm=_median(clean), base_tilt_deg=float(tilt),
+                       height_clean_mm=blur(clean), height_finished_mm=blur(finished))
