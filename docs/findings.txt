@@ -745,3 +745,32 @@ what it means. Open tasks are in todo.txt.
           6_actions.pkl), the report page, READMEs, skills and these notes. Earlier entries in this file were
           reworded too (they said "stroke"); the owner's quoted words are left as spoken.
           docs/idea_development/ is the owner's own text and was not touched.
+
+2027-01-02  The smoothed trajectory uses one pose estimator; the two are no longer fused
+  Decided (owner): "i suggested to not fuse them yesterday as trial 3 does not have it also the estimation is
+          basically based on the same inputs". I had not recorded or applied that suggestion; it is applied now.
+  Asked (owner): "but how bad is it if not fusing the two".
+  Shown:  page "One pose estimator instead of two fused" (https://claude.ai/artifact/7xfvcNAcnKuRHa6xGYvMMV),
+          figures data/agent_results/fusion/trial{1,2}_paths.png (I looked at both), script fusion.py there.
+  Found (same frames for all three fits; held-out marks; mm):
+                                     both fused    FoundationPose alone   markers alone
+          trial1 clear  median/p90   0.60 / 2.48   0.62 / 2.95            0.72 / 3.74
+          trial1 burst  median/p90   1.28 / 4.96   1.45 / 5.04            2.58 / 9.35
+          trial1 over 10 mm          0             0                      9
+          trial1 held-out coverage   0.480         0.436                  0.457
+          trial2 clear  median/p90   0.52 / 2.55   0.52 / 2.46            0.64 / 9.16
+          trial2 burst  median/p90   0.57 / 3.10   0.58 / 3.30            1.06 / 5.29
+          trial2 over 10 mm          8             8                      74
+          trial2 held-out coverage   0.594         0.595                  0.573
+          tip sigma, median          0.88 / 1.01   0.93 / 1.07            1.70 / 1.89   (trial1 / trial2)
+          FoundationPose alone differs from the fused tip while carving by 0.50 mm median, 1.26 mm p90 (trial1) and
+          0.36 / 0.91 mm (trial2); markers alone by 1.9-2.3 mm median. Visible difference: trial1 line 8 loses a
+          short piece near its top. More frames are not estimated (269 vs 113, 320 vs 199): all before the first
+          FoundationPose pose, none inside an action.
+  Means:  run_pose_pipeline.stage_smoothed passes the last estimator only (FoundationPose when it ran, else
+          markers). trajectory_markers.npz stays as a file to compare against. evaluate.py's "fixed" frame set
+          is now defined by FoundationPose's tip, so its "fixed" rows are not comparable with earlier entries;
+          new reference output: data/agent_results/fusion/evaluate_after.txt. Fit time 16 s / 24 s (was 26 / 41).
+  Caveat: in trials 1-2 FoundationPose still takes its tool model and starting pose from the marker cube, so
+          this is not a marker-free result yet.
+  Open:   replay videos in data/trial*/pose/ are from the fused trajectory (rerun modules/sim/replay.py).
