@@ -429,3 +429,37 @@ what it means. Open tasks are in todo.txt.
           contact, not the estimated z. The plate width needs a better source than the mark width.
   Kept:   data/agent_results/mpm/ (clay.py 236 lines, drive.py, render.py, tables.py, figures, height maps;
           the Python env was in scratch only: rebuild with pip install "newton[sim]" then the Warp cu12 wheel).
+
+2027-01-01  SAM 2.1 vs SAM 3 for tool masks on trial3  [agent 7]
+  Asked:  which gives better tool masks without markers, and at what cost (owner expected SAM 3 to be more accurate).
+  Did:    both models on trial3 (star mount), prompts: one click, one box, text (SAM 3 only). Scored against a
+          hand-checked reference of 38 + 2 empty + 6 still frames. The reference is a majority of SAM outputs
+          (three of five from SAM 3), so it cannot rank models closer than ~0.03 IoU.
+  Found:  - With a box or text prompt the two are equal: IoU 0.95-0.97 (SAM 2.1-L box 0.967, SAM 3 box 0.962,
+            SAM 3 text 0.948). SAM 3 is not measurably more accurate here.
+          - The prompt matters far more than the model. One click is a gamble with both: a click 7 px away made
+            both track only the small hub square for the whole recording (IoU 0.01). Over 5 click variants SAM 3's
+            tracker failed 3, SAM 2.1-L failed 1.
+          - SAM 3's real advantage: a text prompt, so no click at all. "white star-shaped object" worked unchanged
+            on both trial3 recordings: 0/14 false positives on empty frames, 241/250 full-view frames detected
+            (stateless image mode; 250/250 in video mode), the misses are partial views at the image edge.
+            The phrase matters: "tool", "stylus", "pen", "handheld tool" all fail; "white object" gives false
+            positives. One phrase per tool (only this tool could be tested).
+          - Cost: SAM 2.1-L 198 ms/frame and 1.8 GB; SAM 2.1-S 100 ms, 0.7 GB (IoU 0.948); SAM 3 tracker 364 ms,
+            3.1 GB; SAM 3 text video ~940 ms (GPU shared), 5.1 GB. Whole recording: ~15-30 min (SAM 2.1) vs
+            ~1-2 h (SAM 3).
+          - Neither absorbs the hand. SAM 2.1-L with a click leaves out the mocap spheres (3-5% of the area),
+            with a box it includes them.
+          - Masks under ~8,000 px are partial views at the image border and not usable for pose.
+          - The thin stick and needle are hidden behind the mount and hand in almost every frame: every mask is
+            the mount only. Stick recall could not be measured.
+          - Both official video predictors load the whole video; 9,000 frames need a lazy loader and memory
+            pruning (trackers) or 100-frame chunks (SAM 3 text).
+          - SAM 3.1 not tested (gated download). SAM 3 licence: custom "SAM License", no non-commercial clause
+            (agent's reading); SAM 2 is Apache-2.0.
+  Means:  for the marker-free path use SAM 3 with a text phrase on the frames where a mask is needed (registration
+          and re-acquisition), so no click and no per-recording input; the per-tool input is one phrase.
+          Never a single click. If the full video needs masks cheaply: SAM 3 text -> box -> SAM 2.1-S
+          (not yet run end to end).
+  Kept:   data/agent_results/sam/ (scripts, reference masks, comparison figures). Env was a scratch venv on top of
+          /home/siqizhou/second_ssd/envs/sam3d-objects plus timm and ftfy. Root disk has only 3.4 GB free.

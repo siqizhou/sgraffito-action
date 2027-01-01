@@ -146,3 +146,8 @@ From the physics clay prototype (2027-01-01)
 [] why only ~0.7 of each trial 1 mark gets a simulated groove
 [] before trusting MPM: 0.25 mm grid run, iteration-budget dependence of depth, a material that crumbles,
    one force reading or fine groove profile to fix the yield stress
+
+From the SAM comparison (2027-01-01)
+[] marker-free masks: SAM 3 with a text phrase on registration / re-acquisition frames; one phrase stored per tool
+[] check the phrase idea on the trial 1-2 tool (marker cube) and whether a phrase can be avoided altogether
+[] root disk is 99% full (3.4 GB free): new environments must go on the second disk

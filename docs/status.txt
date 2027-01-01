@@ -20,7 +20,8 @@ can be wiped on reboot; their briefs are in todo.txt, "Investigations handed to 
     When it reports: check its comparison, write findings, commit as a separate commit.
   6 physics clay model: DONE, see findings 2027-01-01 (works, 200x real time, not yet trustworthy;
     heightfield stays default, physics opt-in). Output in data/agent_results/mpm/.
-  7 SAM 2 vs SAM 3 on trial3           -> agent_sam/     (GPU)            feeds step 3
+  7 SAM 2 vs SAM 3: DONE, see findings 2027-01-01 (equal accuracy with a box or text prompt; use SAM 3 text,
+    no click). Output in data/agent_results/sam/.
   8 mocap ground truth for trial3: finished (findings.txt); result in data/agent_results/mocap/.
   Finished: 2 (render-and-compare), 3 (pipeline survey), 4 (simulator survey), 5 (heightfield simulation); all in
   findings.txt. Scripts of 2 and 5 are copied to data/agent_results/{render,sim}/ (git-ignored, survives a reboot);
