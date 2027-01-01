@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RealSense recording</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --text: #191919; --text-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --series-1: #257de0; --series-2: #f47230;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --text: #efefef; --text-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --series-1: #338ced; --series-2: #e76624;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--page); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 2px; }
+  h3 { font-size: 13px; font-weight: 600; margin: 14px 0 0; }
+  h3 span { color: var(--text-2); font-weight: 400; }
+  .sub { color: var(--text-2); margin: 0; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+          padding: 16px; margin-top: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 16px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+  .tile .label, .tile .note { color: var(--text-2); font-size: 12px; }
+  .tile .value { font-size: 24px; font-weight: 600; }
+
+  .filters { display: flex; gap: 18px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .filters label, .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .filters label { cursor: pointer; }
+  .filters .group { display: inline-flex; gap: 14px; align-items: center; }
+  .legend { display: flex; gap: 16px; color: var(--text-2); font-size: 12px; margin-top: 6px; }
+  .key { display: inline-block; width: 14px; height: 2px; border-radius: 1px; }
+  .k1 { background: var(--series-1); } .k2 { background: var(--series-2); }
+  .kc { background: var(--text); opacity: 0.6; }
+
+  .views { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 16px; margin-top: 12px; align-items: start; }
+  .views.single { grid-template-columns: minmax(0, 860px); }
+  @media (max-width: 900px) { .views { grid-template-columns: 1fr; } }
+  figure { margin: 0; }
+  figure img { display: block; width: 100%; height: auto; border-radius: 4px; background: var(--grid); }
+  figcaption { color: var(--text-2); font-size: 12px; margin-top: 6px; }
+  figcaption span.row { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .ramp { display: inline-block; width: 120px; height: 10px; border-radius: 5px; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+  .controls { display: flex; gap: 12px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  .controls input[type=range] { flex: 1; min-width: 200px; accent-color: var(--series-1); }
+  button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--axis);
+           border-radius: 6px; padding: 4px 14px; cursor: pointer; min-width: 68px; }
+  button:hover { background: var(--page); }
+  .readout { color: var(--text-2); font-variant-numeric: tabular-nums; flex-basis: 100%; }
+  .readout b { color: var(--text); font-weight: 600; }
+
+  .chart { position: relative; margin-top: 6px; }
+  .chart svg { display: block; width: 100%; cursor: crosshair; outline-offset: 2px; }
+  .chart text { fill: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .grid { stroke: var(--grid); stroke-width: 1; }
+  .axis { stroke: var(--axis); stroke-width: 1; }
+  .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .thin { stroke-width: 1.5; }
+  .air { opacity: 0.28; }
+  .s1 { stroke: var(--series-1); } .s2 { stroke: var(--series-2); }
+  .d1 { fill: var(--series-1); } .d2 { fill: var(--series-2); }
+  .dot { stroke: var(--surface); stroke-width: 2; }
+  .cross { stroke: var(--axis); stroke-width: 1; }
+  .marker { stroke: var(--text); stroke-width: 1; }
+  .marker-head { fill: var(--text); }
+  .board { fill: none; stroke: var(--axis); stroke-width: 1; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+         border-radius: 6px; padding: 6px 10px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+         white-space: nowrap; z-index: 2; }
+  .tip .when { color: var(--text-2); }
+  .tip .row { display: flex; align-items: center; gap: 6px; }
+  .tip .row b { font-weight: 600; }
+  .tip .row .name { color: var(--text-2); }
+
+  details.card > summary { cursor: pointer; font-weight: 600; }
+  ul.notes { margin: 8px 0 0; padding-left: 18px; }
+  ul.notes li { margin: 4px 0; }
+  .stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 12px 28px; margin-top: 12px; }
+  .stage h3 { margin: 0 0 4px; }
+  .stage p { margin: 0 0 8px; color: var(--text-2); font-size: 12px; }
+  .stage dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 12px; }
+  .stage dt { color: var(--text-2); }
+  .stage dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; font-size: 12px; }
+  th, td { text-align: right; padding: 3px 12px; border-bottom: 1px solid var(--grid); }
+  th { color: var(--text-2); font-weight: 500; }
+  .scroll { max-height: 320px; overflow: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <p class="sub" id="device"></p>
+  <p class="sub" id="streams"></p>
+
+  <div class="tiles" id="tiles"></div>
+
+  <!-- Elements with class "pose-only" are hidden when the page has no pose results. -->
+
+  <section class="card">
+    <h2>Frame viewer</h2>
+    <p class="sub" id="viewer-sub"></p>
+    <div class="filters">
+      <span class="group" role="radiogroup" aria-label="Image">
+        <label><input type="radio" name="view" value="image" checked> Camera</label>
+        <label><input type="radio" name="view" value="depth"> Depth</label>
+      </span>
+      <span class="group pose-only" id="estimators"><span class="sub">Show</span></span>
+    </div>
+    <div class="views" id="views">
+      <figure>
+        <img id="frame" alt="Camera frame">
+        <figcaption>
+          <span id="caption-image"></span>
+          <span class="row" id="caption-depth" hidden>
+            <span id="ramp-lo"></span><span class="ramp" id="ramp"></span><span id="ramp-hi"></span>
+            <span><span class="swatch" id="no-depth"></span> no depth</span>
+          </span>
+        </figcaption>
+      </figure>
+      <figure class="pose-only">
+        <div class="chart" id="plan"></div>
+        <figcaption>Tip path seen from the front of the canvas, in millimetres from the bottom-left board marker. Bold where the tip is judged to be touching.</figcaption>
+      </figure>
+    </div>
+    <div class="controls">
+      <button id="play" type="button">Play</button>
+      <input id="slider" type="range" min="0" value="0" step="1" aria-label="Frame">
+      <span class="readout" id="readout"></span>
+    </div>
+  </section>
+
+  <section class="card pose-only">
+    <h2>Tool tip on the canvas</h2>
+    <p class="sub">Millimetres from the bottom-left board marker. Click any chart on this page to move the viewer to that time.</p>
+    <div class="legend" id="tip-legend"></div>
+    <h3>x <span>· to the right</span></h3>
+    <div class="chart" id="chart-x"></div>
+    <h3>y <span>· up the canvas</span></h3>
+    <div class="chart" id="chart-y"></div>
+    <h3>z <span>· out of the clay; negative is below the surface, values above 40 mm are clipped</span></h3>
+    <div class="chart" id="chart-z"></div>
+  </section>
+
+  <section class="card">
+    <h2>Dropped frames per second</h2>
+    <p class="sub">Gaps in the camera frame counter, counted in the second where the stream resumed.</p>
+    <div class="legend"><span><span class="key k1"></span>Color</span><span><span class="key k2"></span>Depth</span></div>
+    <div class="chart" id="chart-drops"></div>
+  </section>
+
+  <details class="card pose-only">
+    <summary>How much to trust the tip</summary>
+    <ul class="notes" id="notes"></ul>
+  </details>
+
+  <details class="card pose-only">
+    <summary>Pose pipeline measurements</summary>
+    <p class="sub">All sizes come from the depth sensor; no marker or tool dimension was entered by hand.</p>
+    <div class="stages" id="stages"></div>
+  </details>
+
+  <details class="card">
+    <summary>More charts</summary>
+    <div class="pose-only" id="disagreement">
+      <h3>Distance between the two tip estimates <span>· millimetres, values above 60 mm are clipped</span></h3>
+      <div class="chart" id="chart-d"></div>
+    </div>
+    <h3>Median depth <span>· of the valid pixels in each depth frame</span></h3>
+    <div class="chart" id="chart-median"></div>
+    <h3>Valid depth pixels <span>· share of pixels with a reading in each depth frame</span></h3>
+    <div class="chart" id="chart-valid"></div>
+  </details>
+
+  <details class="card">
+    <summary>Per-second data table</summary>
+    <div class="scroll"><table id="table"></table></div>
+  </details>
+</main>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+(function () {
+  'use strict';
+  var D = JSON.parse(document.getElementById('data').textContent);
+  var P = D.pose;                       // null when the page has no pose results
+  var NS = 'http://www.w3.org/2000/svg';
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, attrs, parent) {
+    var node = document.createElementNS(NS, tag);
+    for (var k in attrs) node.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+  function html(tag, text, parent, cls) {
+    var node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    if (cls) node.className = cls;
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+  var num = function (v) { return v.toLocaleString('en-US'); };
+  var each = function (selector, fn) { Array.prototype.forEach.call(document.querySelectorAll(selector), fn); };
+
+  // Pose estimators: name -> series, in a fixed color order.
+  var S = P ? P.sources : {}, NAMES = Object.keys(S);
+  var CLS = { markers: 's1', foundation_pose: 's2' };
+  var shown = {}; NAMES.forEach(function (n) { shown[n] = true; });
+  var PT = D.pairs.t;                   // time of every paired frame; pose series are indexed like this
+  if (!P) { each('.pose-only', function (node) { node.hidden = true; }); $('views').classList.add('single'); }
+  else if (!P.disagreement) $('disagreement').hidden = true;
+
+  // ---- header and tiles ----------------------------------------------------
+  var C = D.streams.color, Z = D.streams.depth;
+  document.title = D.file + ' · RealSense recording';
+  $('title').textContent = D.file;
+  $('device').textContent = D.device + ' · recorded ' + D.start;
+  $('streams').textContent = 'Color ' + C.label + ' · Depth ' + Z.label;
+  var dropped = C.dropped + Z.dropped, expected = C.expected + Z.expected;
+  [
+    ['Duration', D.duration.toFixed(1) + ' s', ''],
+    ['Color frames', num(C.frames), num(C.dropped) + ' dropped of ' + num(C.expected)],
+    ['Depth frames', num(Z.frames), num(Z.dropped) + ' dropped of ' + num(Z.expected)],
+    ['Frames dropped', (100 * dropped / expected).toFixed(1) + '%', 'both streams combined'],
+    ['Color + depth pairs', num(PT.length), 'same frame number in both']
+  ].forEach(function (t) {
+    var tile = html('div', null, $('tiles'), 'tile');
+    html('div', t[0], tile, 'label');
+    html('div', t[1], tile, 'value');
+    html('div', t[2], tile, 'note');
+  });
+
+  // ---- estimator checkboxes and legend ---------------------------------------
+  NAMES.forEach(function (n) {
+    var label = html('label', null, $('estimators'));
+    var box = html('input', null, label); box.type = 'checkbox'; box.checked = true;
+    html('span', null, label, 'key ' + CLS[n].replace('s', 'k'));
+    html('span', S[n].label, label);
+    box.addEventListener('change', function () { shown[n] = box.checked; redrawAll(); });
+    var item = html('span', null, $('tip-legend'));
+    html('span', null, item, 'key ' + CLS[n].replace('s', 'k'));
+    item.appendChild(document.createTextNode(S[n].label));
+  });
+
+  // ---- shared chart helpers -------------------------------------------------
+  var charts = [];
+  function redrawAll() { charts.forEach(function (c) { c.draw(); }); }
+  function niceStep(raw) {
+    var p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+  }
+  function nearestIndex(xs, x) {
+    var lo = 0, hi = xs.length - 1;
+    while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (xs[mid] < x) lo = mid; else hi = mid; }
+    return Math.abs(xs[lo] - x) <= Math.abs(xs[hi] - x) ? lo : hi;
+  }
+  function tooltipRows(tip, title, rows) {
+    tip.textContent = '';
+    html('div', title, tip, 'when');
+    rows.forEach(function (r) {
+      var row = html('div', null, tip, 'row');
+      html('span', null, row, 'key ' + r.cls.replace('s', 'k'));
+      html('b', r.value, row);
+      html('span', r.name, row, 'name');
+    });
+  }
+
+  // ---- time charts ----------------------------------------------------------
+  function timeChart(host, cfg) {
+    // cfg: { label, x: [], series: [{name, cls, y: [], key?}], fmt: fn(value, isTick),
+    //        lo?, hi?  (y range; hi defaults to the data maximum, values outside are clipped),
+    //        xLabel?: fn(x), height? }
+    // A series with `key` is hidden while that estimator's checkbox is off.
+    var tip = html('div', null, host, 'tip'); tip.hidden = true;
+    var svg = el('svg', { tabindex: 0, role: 'img', 'aria-label': cfg.label }, host);
+    var H = cfg.height || 170, m = { l: 58, r: 14, t: 14, b: 26 };
+    var W, sx, sy, hover = -1, markerT = 0, ov = {};
+    var clipId = 'clip-' + host.id, X = cfg.x;
+    var lo = cfg.lo || 0, hi = cfg.hi, step;
+    if (hi == null) {
+      var max = 0;
+      cfg.series.forEach(function (s) { s.y.forEach(function (v) { if (v > max) max = v; }); });
+      step = niceStep((max || 1) / 4); hi = Math.ceil((max || 1) / step - 1e-9) * step;
+    } else { step = niceStep((hi - lo) / 4); }
+    var pad = (hi - lo) * 0.1;
+    var xLabel = cfg.xLabel || function (t) { return t.toFixed(2) + ' s'; };
+
+    function draw() {
+      W = host.clientWidth || 800;
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('height', H);
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      sx = function (t) { return m.l + (W - m.l - m.r) * t / D.duration; };
+      sy = function (v) { return H - m.b - (H - m.t - m.b) * (v - lo) / (hi - lo); };
+      var clip = el('clipPath', { id: clipId }, el('defs', {}, svg));
+      el('rect', { x: m.l, y: m.t - 1, width: W - m.l - m.r, height: H - m.t - m.b + 2 }, clip);
+      for (var v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
+        el('line', { x1: m.l, x2: W - m.r, y1: sy(v), y2: sy(v), 'class': Math.abs(v) < 1e-9 ? 'axis' : 'grid' }, svg);
+        el('text', { x: m.l - 6, y: sy(v) + 4, 'text-anchor': 'end' }, svg).textContent = cfg.fmt(v, true);
+      }
+      var xs = D.duration > 60 ? 10 : D.duration > 20 ? 5 : 1;
+      for (var t = 0; t <= D.duration; t += xs)
+        el('text', { x: sx(t), y: H - 8, 'text-anchor': 'middle' }, svg).textContent = t + ' s';
+      var plot = el('g', { 'clip-path': 'url(#' + clipId + ')' }, svg);
+      cfg.series.forEach(function (s) {
+        if (s.key && !shown[s.key]) return;
+        var d = '', pen = false;
+        for (var i = 0; i < X.length; i++) {
+          if (s.y[i] == null) { pen = false; continue; }
+          d += (pen ? 'L' : 'M') + sx(X[i]).toFixed(1) + ' ' + sy(Math.max(lo - pad, Math.min(hi + pad, s.y[i]))).toFixed(1);
+          pen = true;
+        }
+        el('path', { d: d, 'class': 'line thin ' + s.cls }, plot);
+      });
+      ov.marker = el('line', { y1: m.t - 4, y2: H - m.b, 'class': 'marker' }, svg);
+      ov.head = el('path', { 'class': 'marker-head' }, svg);
+      ov.cross = el('line', { y1: m.t, y2: H - m.b, 'class': 'cross', visibility: 'hidden' }, svg);
+      ov.dots = cfg.series.map(function (s) {
+        return el('circle', { r: 4, 'class': 'dot ' + s.cls.replace('s', 'd'), visibility: 'hidden' }, svg);
+      });
+      setMarker(markerT); showHover(hover);
+    }
+    function setMarker(t) {
+      markerT = t;
+      if (!ov.marker) return;
+      var x = sx(t);
+      ov.marker.setAttribute('x1', x); ov.marker.setAttribute('x2', x);
+      ov.head.setAttribute('d', 'M' + (x - 4) + ' ' + (m.t - 8) + 'h8l-4 6z');
+    }
+    function showHover(i) {
+      hover = i;
+      var on = i >= 0;
+      ov.cross.setAttribute('visibility', on ? 'visible' : 'hidden');
+      tip.hidden = !on;
+      ov.dots.forEach(function (d) { d.setAttribute('visibility', 'hidden'); });
+      if (!on) return;
+      var x = sx(X[i]), rows = [];
+      ov.cross.setAttribute('x1', x); ov.cross.setAttribute('x2', x);
+      cfg.series.forEach(function (s, k) {
+        if (s.key && !shown[s.key]) return;
+        var v = s.y[i];
+        if (v != null && v >= lo && v <= hi) {
+          ov.dots[k].setAttribute('visibility', 'visible');
+          ov.dots[k].setAttribute('cx', x); ov.dots[k].setAttribute('cy', sy(v));
+        }
+        rows.push({ cls: s.cls, name: s.name, value: v == null ? '–' : cfg.fmt(v, false) });
+      });
+      tooltipRows(tip, xLabel(X[i]), rows);
+      var left = x + 12;
+      if (left + tip.offsetWidth > W) left = x - 12 - tip.offsetWidth;
+      tip.style.left = left + 'px'; tip.style.top = m.t + 'px';
+    }
+    function timeAt(e) {
+      var r = svg.getBoundingClientRect();
+      return Math.max(0, Math.min(D.duration, (e.clientX - r.left - m.l) / (r.width - m.l - m.r) * D.duration));
+    }
+    svg.addEventListener('pointermove', function (e) { showHover(nearestIndex(X, timeAt(e))); });
+    svg.addEventListener('pointerleave', function () { showHover(-1); });
+    svg.addEventListener('click', function (e) { seekTime(timeAt(e)); });
+    svg.addEventListener('focus', function () { if (hover < 0) showHover(nearestIndex(X, markerT)); });
+    svg.addEventListener('blur', function () { showHover(-1); });
+    svg.addEventListener('keydown', function (e) {
+      var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) { e.preventDefault(); showHover(Math.max(0, Math.min(X.length - 1, hover + d))); }
+      if (e.key === 'Enter' && hover >= 0) seekTime(X[hover]);
+    });
+    draw();
+    charts.push({ draw: draw, setMarker: setMarker });
+  }
+
+  // Tool tip (pose results).
+  var mm = function (v, tick) { return (tick ? Math.round(v) : v.toFixed(1)) + ' mm'; };
+  if (P) {
+    var tipSeries = function (field) {
+      return NAMES.map(function (n) { return { name: S[n].label, cls: CLS[n], y: S[n][field], key: n }; });
+    };
+    [['x', 'Tip x position over time', 0, Math.ceil(P.canvas.width / 100) * 100],
+     ['y', 'Tip y position over time', 0, Math.ceil(P.canvas.height / 100) * 100],
+     ['z', 'Tip height above the clay over time', -10, 40]
+    ].forEach(function (c) {
+      timeChart($('chart-' + c[0]), { label: c[1], x: PT, series: tipSeries(c[0]), lo: c[2], hi: c[3], fmt: mm, height: 150 });
+    });
+    if (P.disagreement) timeChart($('chart-d'), { label: 'Distance between the two tip estimates over time',
+      x: PT, series: [{ name: 'Tip distance', cls: 's1', y: P.disagreement }], lo: 0, hi: 60, fmt: mm });
+  }
+
+  // Recording health.
+  var secondsX = C.droppedPerSecond.map(function (_, i) { return i + 0.5; });
+  timeChart($('chart-drops'), {
+    label: 'Dropped frames per second for the color and depth streams',
+    x: secondsX,
+    series: [{ name: 'Color', cls: 's1', y: C.droppedPerSecond }, { name: 'Depth', cls: 's2', y: Z.droppedPerSecond }],
+    fmt: function (v) { return String(Math.round(v)); },
+    xLabel: function (t) { return Math.floor(t) + '–' + (Math.floor(t) + 1) + ' s'; }
+  });
+  timeChart($('chart-median'), {
+    label: 'Median depth per frame in metres',
+    x: D.depth.t, series: [{ name: 'Median depth', cls: 's1', y: D.depth.median }],
+    fmt: function (v, tick) { return v.toFixed(tick ? 1 : 3) + ' m'; }
+  });
+  timeChart($('chart-valid'), {
+    label: 'Share of valid depth pixels per frame',
+    x: D.depth.t, series: [{ name: 'Valid pixels', cls: 's1', y: D.depth.valid }],
+    fmt: function (v, tick) { return (tick ? v : v.toFixed(1)) + '%'; }, hi: 100
+  });
+
+  // ---- front view of the canvas (pose results) ---------------------------------
+  if (P) (function plan() {
+    var host = $('plan');
+    var tip = html('div', null, host, 'tip'); tip.hidden = true;
+    var svg = el('svg', { role: 'img', 'aria-label': 'Tip path on the canvas' }, host);
+    var m = { l: 40, r: 10, t: 10, b: 24 }, W, H, k, dots = {}, markerI = 0;
+    var X = function (v) { return m.l + v * k; }, Y = function (v) { return H - m.b - v * k; };
+    function draw() {
+      W = host.clientWidth || 400;
+      k = (W - m.l - m.r) / P.canvas.width;
+      H = Math.round(P.canvas.height * k + m.t + m.b);
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('height', H);
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      for (var g = 0; g <= P.canvas.width; g += 100) {
+        el('line', { x1: X(g), x2: X(g), y1: Y(0), y2: Y(P.canvas.height), 'class': 'grid' }, svg);
+        el('text', { x: X(g), y: H - 6, 'text-anchor': 'middle' }, svg).textContent = g;
+      }
+      for (var g2 = 0; g2 <= P.canvas.height; g2 += 100) {
+        el('line', { x1: X(0), x2: X(P.canvas.width), y1: Y(g2), y2: Y(g2), 'class': 'grid' }, svg);
+        el('text', { x: m.l - 6, y: Y(g2) + 4, 'text-anchor': 'end' }, svg).textContent = g2;
+      }
+      el('rect', { x: X(0), y: Y(P.canvas.height), width: P.canvas.width * k, height: P.canvas.height * k, 'class': 'board' }, svg);
+      NAMES.forEach(function (n) {
+        if (!shown[n]) return;
+        var s = S[n], paths = { touch: '', air: '' };
+        for (var i = 1; i < PT.length; i++) {
+          if (s.x[i] == null || s.x[i - 1] == null || PT[i] - PT[i - 1] > 0.5) continue;
+          var seg = 'M' + X(s.x[i - 1]).toFixed(1) + ' ' + Y(s.y[i - 1]).toFixed(1) + 'L' + X(s.x[i]).toFixed(1) + ' ' + Y(s.y[i]).toFixed(1);
+          paths[s.contact[i] && s.contact[i - 1] ? 'touch' : 'air'] += seg;
+        }
+        el('path', { d: paths.air, 'class': 'line thin air ' + CLS[n] }, svg);
+        el('path', { d: paths.touch, 'class': 'line thin ' + CLS[n] }, svg);
+      });
+      NAMES.forEach(function (n) {
+        dots[n] = el('circle', { r: 5, 'class': 'dot ' + CLS[n].replace('s', 'd'), visibility: 'hidden' }, svg);
+      });
+      setIndex(markerI);
+    }
+    function setIndex(i) {
+      markerI = i;
+      NAMES.forEach(function (n) {
+        var ok = shown[n] && S[n].x[i] != null;
+        dots[n].setAttribute('visibility', ok ? 'visible' : 'hidden');
+        if (ok) { dots[n].setAttribute('cx', X(S[n].x[i])); dots[n].setAttribute('cy', Y(S[n].y[i])); }
+      });
+    }
+    function nearest(e) {
+      var r = svg.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, best = -1, bd = 900;
+      NAMES.forEach(function (n) {
+        if (!shown[n]) return;
+        for (var i = 0; i < PT.length; i++) {
+          if (S[n].x[i] == null) continue;
+          var d = Math.pow(X(S[n].x[i]) - px, 2) + Math.pow(Y(S[n].y[i]) - py, 2);
+          if (d < bd) { bd = d; best = i; }
+        }
+      });
+      return best;
+    }
+    svg.addEventListener('pointermove', function (e) {
+      var i = nearest(e);
+      tip.hidden = i < 0;
+      if (i < 0) return;
+      tooltipRows(tip, PT[i].toFixed(2) + ' s', NAMES.filter(function (n) { return shown[n]; }).map(function (n) {
+        var s = S[n];
+        return { cls: CLS[n], name: s.label, value: s.x[i] == null ? '–' :
+          s.x[i].toFixed(0) + ', ' + s.y[i].toFixed(0) + ' mm · z ' + s.z[i].toFixed(1) };
+      }));
+      var r = svg.getBoundingClientRect(), left = e.clientX - r.left + 12;
+      if (left + tip.offsetWidth > W) left = e.clientX - r.left - 12 - tip.offsetWidth;
+      tip.style.left = left + 'px'; tip.style.top = (e.clientY - r.top + 12) + 'px';
+    });
+    svg.addEventListener('pointerleave', function () { tip.hidden = true; });
+    svg.addEventListener('click', function (e) { var i = nearest(e); if (i >= 0) seekTime(PT[i]); });
+    draw();
+    charts.push({ draw: draw, setMarker: function () {}, setIndex: setIndex });
+  })();
+
+  // Charts inside a closed <details> have no width yet; redraw when one opens.
+  var resizeTimer;
+  window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(redrawAll, 100); });
+  each('details', function (node) { node.addEventListener('toggle', redrawAll); });
+
+  // ---- frame viewer ---------------------------------------------------------
+  var V = D.viewer, slider = $('slider'), play = $('play'), timer = null, view = 'image';
+  slider.max = V.length - 1;
+  $('viewer-sub').textContent = V.length + ' of ' + num(PT.length) + ' paired frames, evenly spaced through the recording.';
+  $('caption-image').textContent = P
+    ? 'Each estimator draws the cube it found, a line to the tip, a circle on the tip and the tip\'s recent path. White is the canvas frame.'
+    : 'Color stream.';
+  $('ramp').style.background = 'linear-gradient(to right,' + D.depth.ramp.join(',') + ')';
+  $('ramp-lo').textContent = 'Depth ' + D.depth.lo.toFixed(1) + ' m';
+  $('ramp-hi').textContent = '≥ ' + D.depth.hi.toFixed(1) + ' m';
+  $('no-depth').style.background = D.depth.noDepth;
+  function show(k) {
+    var f = V[k], parts = ['frame #' + f.n];
+    slider.value = k;
+    $('frame').src = 'data:image/jpeg;base64,' + f[view];
+    if (P && view === 'image') {
+      var faces = P.faces[f.i];
+      parts.push(faces + ' cube face' + (faces === 1 ? '' : 's') + ' seen');
+      NAMES.forEach(function (n) {
+        var s = S[n];
+        parts.push(s.label + ': ' + (s.x[f.i] == null ? 'no pose' :
+          s.x[f.i].toFixed(0) + ', ' + s.y[f.i].toFixed(0) + ' mm, z ' + s.z[f.i].toFixed(1) + (s.contact[f.i] ? ' (touching)' : '')));
+      });
+    } else {
+      parts.push('median depth ' + (f.median == null ? '–' : f.median.toFixed(2) + ' m'), f.valid.toFixed(0) + '% valid');
+    }
+    var r = $('readout'); r.textContent = '';
+    html('b', f.t.toFixed(2) + ' s', r);
+    r.appendChild(document.createTextNode(' · ' + parts.join(' · ')));
+    charts.forEach(function (c) { c.setMarker(f.t); if (c.setIndex) c.setIndex(f.i); });
+  }
+  function seekTime(t) {
+    var best = 0;
+    for (var k = 1; k < V.length; k++) if (Math.abs(V[k].t - t) < Math.abs(V[best].t - t)) best = k;
+    stop(); show(best);
+  }
+  function stop() { clearInterval(timer); timer = null; play.textContent = 'Play'; }
+  play.addEventListener('click', function () {
+    if (timer) return stop();
+    play.textContent = 'Pause';
+    timer = setInterval(function () { show((+slider.value + 1) % V.length); }, 140);
+  });
+  slider.addEventListener('input', function () { stop(); show(+slider.value); });
+  each('input[name=view]', function (radio) {
+    radio.addEventListener('change', function () {
+      view = radio.value;
+      $('caption-image').hidden = view !== 'image';
+      $('caption-depth').hidden = view !== 'depth';
+      show(+slider.value);
+    });
+  });
+  show(0);
+
+  // ---- pose: trust notes and pipeline measurements ---------------------------
+  if (P) (function () {
+    var FP = P.foundationPose;
+    var notes = [
+      'Depth on the clay is the weakest input: the fitted surface has ' + P.canvas.surfaceRms +
+        ' mm rms of roughness and sensor noise, so tip height (z) and the touching flag are only good to a few millimetres.',
+      'The tip sits ' + P.tip.length + ' mm from a ' + P.cube.side + ' mm cube, so one degree of cube rotation error moves the tip about ' +
+        (P.tip.length * Math.PI / 180).toFixed(1) + ' mm. That lever arm is why the tip jitters more than the cube does.',
+      'Tip calibration is well determined along the tool but weak sideways: the first and second half of the recording place it ' +
+        P.tip.splitHalf + ' mm apart. Check the tip circle against the needle in the viewer.',
+      num(P.frames - P.cube.poseFrames) + ' of ' + num(P.frames) + ' frames have no marker pose (cube hidden or out of view), and ' +
+        num(P.cube.poseFrames - P.cube.multiFaceFrames) + ' rely on a single cube face, where orientation is least reliable.'
+    ];
+    if (P.disagreement) {
+      var d = P.disagreement.filter(function (v) { return v != null; }).sort(function (a, b) { return a - b; });
+      notes.push('The two estimators place the tip a median of ' + d[Math.floor(d.length / 2)].toFixed(1) + ' mm apart (90% of frames within ' +
+        d[Math.floor(d.length * 0.9)].toFixed(1) + ' mm). FoundationPose was started and drift-checked with the marker pose, so they are not fully independent.');
+      notes.push('FoundationPose re-registered ' + (FP.registrations - 1) + ' times after drifting from the marker pose, at ' +
+        FP.registeredAt.slice(1).map(function (t) { return t.toFixed(1) + ' s'; }).join(', ') + '.');
+    }
+    notes.forEach(function (t) { html('li', t, $('notes')); });
+
+    var stages = [
+      ['1 · Canvas', 'Clay surface plane and its frame, from the three board markers and depth.', [
+        ['Marker spacing', P.canvas.width + ' × ' + P.canvas.height + ' mm'],
+        ['Surface roughness + noise', P.canvas.surfaceRms + ' mm rms'],
+        ['Markers behind clay', P.canvas.markerStep + ' mm'],
+        ['Camera motion', P.canvas.cameraMotion + ' px']]],
+      ['2 · Marker cube', 'Cube on the tool: marker size from depth, cube size from the faces fitting together.', [
+        ['Marker side', P.cube.marker + ' mm'],
+        ['Cube side', P.cube.side + ' mm'],
+        ['Corner fit', P.cube.reprojection + ' px'],
+        ['Frames with a pose', num(P.cube.poseFrames) + ' / ' + num(P.frames)],
+        ['…with 2+ faces', num(P.cube.multiFaceFrames)]]],
+      ['3 · Tip calibration', 'Tip position on the tool, from frames where the tip rests on the canvas.', [
+        ['Tip from cube centre', P.tip.length + ' mm'],
+        ['Contact frames used', num(P.tip.contactFrames) + ' / ' + num(P.tip.frames)],
+        ['Height spread in contact', P.tip.rms + ' mm rms'],
+        ['First vs second half', P.tip.splitHalf + ' mm apart']]]
+    ];
+    if (FP) stages.push(['4 · FoundationPose', 'Register once on a marker-derived mask, then track; re-register on drift.', [
+      ['Frames tracked', num(FP.frames) + ' / ' + num(P.frames)],
+      ['Registrations', String(FP.registrations)],
+      ['Mesh', num(FP.meshTriangles) + ' triangles']]]);
+    var tipRows = [];
+    NAMES.forEach(function (n) {
+      tipRows.push([S[n].label + ' frames', num(S[n].frames)]);
+      tipRows.push([S[n].label + ' step', S[n].jitterMm + ' mm/frame']);
+    });
+    stages.push([(FP ? '5' : '4') + ' · Tip trajectory', 'Tip in the canvas frame per estimator. Step is the median frame-to-frame tip movement.', tipRows]);
+    stages.forEach(function (s) {
+      var card = html('div', null, $('stages'), 'stage');
+      html('h3', s[0], card);
+      html('p', s[1], card);
+      var dl = html('dl', null, card);
+      s[2].forEach(function (r) { html('dt', r[0], dl); html('dd', r[1], dl); });
+    });
+  })();
+
+  // ---- table view -----------------------------------------------------------
+  var table = $('table'), head = html('tr', null, table);
+  var cols = ['Second', 'Color dropped', 'Depth dropped', 'Median depth (m)', 'Valid depth (%)'];
+  NAMES.forEach(function (n) { ['x', 'y', 'z'].forEach(function (a) { cols.push(S[n].label + ' ' + a + ' (mm)'); }); });
+  if (P && P.disagreement) cols.push('Tip distance (mm)');
+  cols.forEach(function (c) { html('th', c, head); });
+  function bySecond(times) {                 // second -> indices of the samples in it
+    var bins = C.droppedPerSecond.map(function () { return []; });
+    times.forEach(function (t, i) { bins[Math.min(bins.length - 1, Math.floor(t))].push(i); });
+    return bins;
+  }
+  function mean(values, indices, digits) {
+    var v = indices.map(function (i) { return values[i]; }).filter(function (x) { return x != null; });
+    return v.length ? (v.reduce(function (a, b) { return a + b; }, 0) / v.length).toFixed(digits) : '–';
+  }
+  var depthBins = bySecond(D.depth.t), pairBins = bySecond(PT);
+  C.droppedPerSecond.forEach(function (_, sec) {
+    var cells = [sec + '–' + (sec + 1), C.droppedPerSecond[sec], Z.droppedPerSecond[sec],
+                 mean(D.depth.median, depthBins[sec], 3), mean(D.depth.valid, depthBins[sec], 1)];
+    NAMES.forEach(function (n) { ['x', 'y', 'z'].forEach(function (a) { cells.push(mean(S[n][a], pairBins[sec], 1)); }); });
+    if (P && P.disagreement) cells.push(mean(P.disagreement, pairBins[sec], 1));
+    var row = html('tr', null, table);
+    cells.forEach(function (c) { html('td', String(c), row); });
+  });
+})();
+</script>
+</body>
+</html>
