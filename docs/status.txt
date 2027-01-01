@@ -1,7 +1,7 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-01 22:15 (machine clock)
+Last updated: 2027-01-01 22:30 (machine clock)
 
 GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator, working without the
@@ -10,8 +10,18 @@ GOAL RIGHT NOW
   (SAM masks, model of the mount) -> 4 render-and-compare only if needed. In parallel: a simulated replay with two
   clay models behind one interface (heightfield carve and physics), physics preferred.
 
-RUNNING
-  Nothing is running. Agents 12, 13, 14 finished on 2027-01-01 evening; all three checked, shown, committed, pushed.
+RUNNING (three clean-up agents, started 2027-01-01 22:25 machine clock; they die with the session; brief: todo.txt 15 and 17)
+  Code clean-up round 2, one area each, no commit, results must stay identical to HEAD 391f17c:
+    pose stages        modules/pose/ except smoother*.py and evaluate.py; modules/data_parser/; READMEs
+                       works in /home/siqizhou/second_ssd/cleanup2/pose_stages/, keeps data/agent_results/cleanup2_pose/
+    smoother + strokes modules/pose/{smoother,smoother_graph,evaluate}.py, modules/strokes/; README
+                       works in /home/siqizhou/second_ssd/cleanup2/smoother/, keeps data/agent_results/cleanup2_smoother/
+    sim                modules/sim/, setup.sh, third_party/setup_sim.sh (drop Newton, retest); README
+                       works in /home/siqizhou/second_ssd/cleanup2/sim/, keeps data/agent_results/cleanup2_sim/
+  Reference outputs for the identical check: data/agent_results/before_cleanup2/ (pose/ of both trials, HTML,
+  evaluate_trial{1,2}.txt). When one reports: run the comparison myself, then commit its area separately, push.
+  If the session died: `git status` shows their partial edits; nothing of it is verified; rerun from todo 17.
+  Agents 12, 13, 14 finished earlier this evening; all three checked, shown, committed, pushed.
   Dates: findings entries marked "2027-01-02" were written the same evening (machine clock 2027-01-01).
   Scratch root of this session: /tmp/claude-1000/s/590811535916/scratchpad/ (old: .../469672022826/scratchpad/,
   holds the only Python with matplotlib + OpenCV + SciPy together, agent_mpm/env, used by the physics figures).
