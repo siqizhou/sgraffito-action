@@ -6,8 +6,23 @@
 Outputs, next to the recording:
 
     <recording>.html                  the one page: recording overview + pose results
-    pose/trajectory_<estimator>.npz   tip and tool pose in the canvas frame, per frame
+    pose/trajectory_<estimator>.npz   tip and tool pose in the canvas frame, per frame,
+                                      with `stroke` = which stroke is being drawn (0 = none)
+    pose/strokes.npz                  per stroke: time span, position, cut depth, estimator agreement;
+                                      plus front-view maps of the canvas: image before and after,
+                                      which stroke each mark belongs to, height above the marker plane
+
+strokes/dataset.py reads these back as one learning sample per stroke.
     pose/cache/                       per-stage results; delete a file to redo that stage
+
+Everything saved is in the canvas frame, in the units the field name says:
+
+    origin   the bottom-left board marker, dropped onto the clay surface
+    x, y     to the right and up the canvas;  z  out of the clay (z < 0 is cut in)
+    maps     (canvas_*_rgb, height_*_mm, stroke_map) are indexed [y, x] from that origin, so
+             row 0 is the bottom edge; one cell is `map_mm_per_px` (about 1 mm).
+             Their values are heights above the marker plane, which lies
+             `base_below_surface_mm` under the origin.
 
 Stages:
 
@@ -16,8 +31,9 @@ Stages:
     3 marker_cube      cube calibration and a marker-based tool pose per frame
     4 tool_model       tip + handle calibration, mesh for FoundationPose
     5 foundation_pose  FoundationPose register + track
-    6 trajectory       tip in the canvas frame, for both estimators
-    7 page             the HTML page
+    6 strokes          strokes, from the marks appearing on the canvas, and their depth
+    7 trajectory       tip in the canvas frame, for both estimators
+    8 page             the HTML page
 
 Use --skip-foundation-pose to run the marker-only path (no GPU needed).
 """
@@ -43,6 +59,7 @@ from pose.markers import MarkerDetector  # noqa: E402
 from pose.rgbd import RgbdRecording  # noqa: E402
 from pose.tool_model import ToolModel, build_mesh, calibrate_tip, measure_handle, silhouette  # noqa: E402
 from pose.trajectory import build_trajectory  # noqa: E402
+from strokes import detect_strokes, estimator_agreement, measure_depth  # noqa: E402
 
 
 def cached(path: Path, compute, force: bool = False):
@@ -134,19 +151,57 @@ def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool =
               f"{int(fp_result.registered.sum())} registrations, "
               f"{fp_result.seconds_per_frame * 1e3:.1f} ms per frame")
 
-    print("6 trajectory")
+    print("6 strokes")
+
+    def stroke_stage():
+        found = detect_strokes(recording, canvas)
+        return found, measure_depth(recording, canvas, found)
+
+    strokes, depth = cached(cache / "6_strokes.pkl", stroke_stage, force)
+    print(f"  {len(strokes.strokes)} strokes from {strokes.mark_pixels} mark pixels, "
+          f"drawing in {int((strokes.stroke_id > 0).sum())}/{n} frames")
+    print(f"  clay {depth.clay_thickness_mm:.1f} mm above the marker plane, cut depth "
+          f"{np.nanmedian(depth.cut_mm):.1f} mm median (sensor noise {depth.cut_noise_mm:.1f} mm)")
+
+    print("7 trajectory")
     trajectories = {name: build_trajectory(name, poses, canvas.T_canvas_cam, tool.tip, recording.times_s,
                                            recording.frame_numbers, config.tool.contact_band_m)
                     for name, poses in estimates.items()}
     for name, trajectory in trajectories.items():
-        np.savez(out / f"trajectory_{name}.npz", **trajectory.as_arrays())
+        np.savez(out / f"trajectory_{name}.npz", **trajectory.as_arrays(), stroke=strokes.stroke_id)
         print(f"  {name}: tip in {int(trajectory.valid.sum())}/{n} frames, "
               f"{int(trajectory.contact.sum())} in contact -> trajectory_{name}.npz")
 
-    print("7 page")
+    # Per stroke: do the estimators agree? (With one estimator there is nothing to compare.)
+    tips = [trajectory.tip for trajectory in trajectories.values()]
+    agreement = estimator_agreement(strokes, tips[0], tips[-1]) if len(tips) == 2 else None
+    found = strokes.strokes
+    np.savez_compressed(out / "strokes.npz",
+             index=[s.index for s in found], start_frame=[s.start_frame for s in found],
+             end_frame=[s.end_frame for s in found], start_s=[s.start_s for s in found], end_s=[s.end_s for s in found],
+             centre_mm=[s.centre_mm for s in found], extent_mm=[s.extent_mm for s in found],
+             cut_depth_mm=depth.cut_mm, cut_depth_noise_mm=depth.cut_noise_mm,
+             groove_height_mm=depth.floor_mm, surface_height_mm=depth.surface_mm,
+             tip_distance_mm=agreement.distance_mm if agreement else np.full(len(found), np.nan),
+             tip_distance_max_mm=agreement.peak_mm if agreement else np.full(len(found), np.nan),
+             estimators_disagree=agreement.flagged if agreement else np.zeros(len(found), bool),
+             # Maps are stored bottom row first, so index [y, x] counts from the canvas origin.
+             height_clean_mm=np.flipud(depth.height_clean_mm), height_finished_mm=np.flipud(depth.height_finished_mm),
+             stroke_map=np.flipud(strokes.stroke_map),
+             canvas_clean_rgb=np.flipud(strokes.clean_rgb), canvas_finished_rgb=np.flipud(strokes.finished_rgb),
+             map_mm_per_px=[canvas.width_m * 1e3 / (strokes.stroke_map.shape[1] - 1),
+                            canvas.height_m * 1e3 / (strokes.stroke_map.shape[0] - 1)],
+             canvas_size_mm=[canvas.width_m * 1e3, canvas.height_m * 1e3],
+             base_below_surface_mm=canvas.marker_step_m * 1e3,
+             T_cam_canvas=canvas.T_cam_canvas, camera_matrix=K)
+    if agreement:
+        print(f"  strokes.npz: estimators disagree on {int(agreement.flagged.sum())}/{len(found)} strokes")
+
+    print("8 page")
     from pose.report import pose_section
     page = cached(cache / "0_overview.pkl", lambda: visualize.overview(recording_path), force)
     page["pose"], images = pose_section(recording, canvas, tool, faces, trajectories, fp_result, mesh,
+                                        strokes, depth, agreement,
                                         picks=[frame["i"] for frame in page["viewer"]])
     for frame, image in zip(page["viewer"], images):
         frame["image"] = image  # the same frame, with the pipeline's overlays drawn on it

@@ -9,14 +9,14 @@
     color-scheme: light;
     --page: #f9f9f9; --surface: #ffffff; --text: #191919; --text-2: #666666;
     --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
-    --series-1: #257de0; --series-2: #f47230;
+    --series-1: #257de0; --series-2: #f47230; --critical: #d03b3b;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       color-scheme: dark;
       --page: #0b0b0b; --surface: #191919; --text: #efefef; --text-2: #9c9c9c;
       --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
-      --series-1: #338ced; --series-2: #e76624;
+      --series-1: #338ced; --series-2: #e76624; --critical: #e66767;
     }
   }
   * { box-sizing: border-box; }
@@ -77,6 +77,34 @@
   .marker { stroke: var(--text); stroke-width: 1; }
   .marker-head { fill: var(--text); }
   .board { fill: none; stroke: var(--axis); stroke-width: 1; }
+  .band { fill: var(--text); opacity: 0.12; }
+  .band.bad { fill: var(--critical); opacity: 0.30; }
+  .kb.bad { background: var(--critical); opacity: 0.45; }
+  td.bad { color: var(--critical); font-weight: 600; }
+  .strokes { display: grid; grid-template-columns: minmax(380px, 1fr) auto; gap: 20px; margin-top: 10px; align-items: start; }
+  @media (max-width: 900px) { .strokes { grid-template-columns: 1fr; } }
+  td.left, th.left { text-align: left; }
+  .slices { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; margin-top: 12px; }
+  .slice { border: 1px solid var(--border); border-radius: 8px; padding: 10px; min-width: 0; }
+  .slice.bad { border-color: var(--critical); }
+  .slice header { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+  .slice header button { min-width: 0; padding: 1px 8px; font-weight: 600; white-space: nowrap; }
+  .slice header .bad { color: var(--critical); font-size: 12px; font-weight: 600; }
+  .slice .when { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .patches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 8px; }
+  .patch { position: relative; overflow: hidden; border-radius: 3px; }
+  .patch img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+  .patch svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .patch-name { color: var(--text-2); font-size: 10px; text-align: center; line-height: 1.2; margin-top: 2px; }
+  .spark { margin-top: 8px; }
+  .spark .name { color: var(--text-2); font-size: 11px; display: flex; justify-content: space-between; }
+  .spark svg { display: block; width: 100%; height: 38px; }
+  .spark svg.strip { height: 12px; }
+  .limit { stroke: var(--critical); stroke-width: 1; stroke-dasharray: 4 3; }
+  .slice dl { margin: 8px 0 0; display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; font-size: 11px; }
+  .slice dt { color: var(--text-2); } .slice dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .slice dd.bad { color: var(--critical); font-weight: 600; }
+  .kb { background: var(--text); opacity: 0.25; height: 10px; border-radius: 2px; }
   .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
          border-radius: 6px; padding: 6px 10px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.15);
          white-space: nowrap; z-index: 2; }
@@ -95,7 +123,7 @@
   .stage dt { color: var(--text-2); }
   .stage dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; font-size: 12px; }
-  th, td { text-align: right; padding: 3px 12px; border-bottom: 1px solid var(--grid); }
+  th, td { text-align: right; padding: 3px 9px; border-bottom: 1px solid var(--grid); }
   th { color: var(--text-2); font-weight: 500; }
   .scroll { max-height: 320px; overflow: auto; }
 </style>
@@ -147,12 +175,29 @@
     <h2>Tool tip on the canvas</h2>
     <p class="sub">Millimetres from the bottom-left board marker. Click any chart on this page to move the viewer to that time.</p>
     <div class="legend" id="tip-legend"></div>
+    <p class="sub" id="strokes-sub"></p>
     <h3>x <span>· to the right</span></h3>
     <div class="chart" id="chart-x"></div>
     <h3>y <span>· up the canvas</span></h3>
     <div class="chart" id="chart-y"></div>
     <h3>z <span>· out of the clay; negative is below the surface, values above 40 mm are clipped</span></h3>
     <div class="chart" id="chart-z"></div>
+  </section>
+
+  <section class="card pose-only">
+    <h2>Strokes</h2>
+    <p class="sub" id="stroke-sub"></p>
+    <div class="strokes">
+      <figure>
+        <img id="height-image" alt="Height of the finished canvas above the marker plane, seen from the front">
+        <figcaption><span class="row">
+          <span id="height-lo"></span><span class="ramp" id="height-ramp"></span><span id="height-hi"></span>
+          <span><span class="swatch" id="height-none"></span> no depth</span>
+          <span>· height of the finished canvas above the plane of the board markers; numbers are the strokes</span>
+        </span></figcaption>
+      </figure>
+      <table id="stroke-table"></table>
+    </div>
   </section>
 
   <section class="card">
@@ -175,6 +220,10 @@
 
   <details class="card">
     <summary>More charts</summary>
+    <div class="pose-only">
+      <h3>Mark level <span>· mark pixels that have appeared on the canvas so far; each climb is one stroke</span></h3>
+      <div class="chart" id="chart-level"></div>
+    </div>
     <div class="pose-only" id="disagreement">
       <h3>Distance between the two tip estimates <span>· millimetres, values above 60 mm are clipped</span></h3>
       <div class="chart" id="chart-d"></div>
@@ -189,6 +238,13 @@
     <summary>Per-second data table</summary>
     <div class="scroll"><table id="table"></table></div>
   </details>
+
+  <section class="card pose-only">
+    <h2>Stroke by stroke</h2>
+    <p class="sub" id="slices-sub"></p>
+    <div class="legend" id="slices-legend"></div>
+    <div class="slices" id="slices"></div>
+  </section>
 </main>
 
 <script id="data" type="application/json">__DATA__</script>
@@ -282,7 +338,8 @@
   function timeChart(host, cfg) {
     // cfg: { label, x: [], series: [{name, cls, y: [], key?}], fmt: fn(value, isTick),
     //        lo?, hi?  (y range; hi defaults to the data maximum, values outside are clipped),
-    //        xLabel?: fn(x), height? }
+    //        xLabel?: fn(x), height?,
+    //        bands?: [{t0, t1, bad, label}, ...]  (time intervals shaded behind the lines; red if bad) }
     // A series with `key` is hidden while that estimator's checkbox is off.
     var tip = html('div', null, host, 'tip'); tip.hidden = true;
     var svg = el('svg', { tabindex: 0, role: 'img', 'aria-label': cfg.label }, host);
@@ -314,6 +371,9 @@
       for (var t = 0; t <= D.duration; t += xs)
         el('text', { x: sx(t), y: H - 8, 'text-anchor': 'middle' }, svg).textContent = t + ' s';
       var plot = el('g', { 'clip-path': 'url(#' + clipId + ')' }, svg);
+      (cfg.bands || []).forEach(function (b) {
+        el('rect', { x: sx(b.t0), y: m.t, width: Math.max(1, sx(b.t1) - sx(b.t0)), height: H - m.t - m.b, 'class': b.bad ? 'band bad' : 'band' }, plot);
+      });
       cfg.series.forEach(function (s) {
         if (s.key && !shown[s.key]) return;
         var d = '', pen = false;
@@ -357,7 +417,8 @@
         }
         rows.push({ cls: s.cls, name: s.name, value: v == null ? '–' : cfg.fmt(v, false) });
       });
-      tooltipRows(tip, xLabel(X[i]), rows);
+      var inBand = (cfg.bands || []).filter(function (b) { return X[i] >= b.t0 && X[i] <= b.t1; })[0];
+      tooltipRows(tip, xLabel(X[i]) + (inBand ? ' · ' + inBand.label : ''), rows);
       var left = x + 12;
       if (left + tip.offsetWidth > W) left = x - 12 - tip.offsetWidth;
       tip.style.left = left + 'px'; tip.style.top = m.t + 'px';
@@ -383,6 +444,48 @@
   // Tool tip (pose results).
   var mm = function (v, tick) { return (tick ? Math.round(v) : v.toFixed(1)) + ' mm'; };
   if (P) {
+    // Strokes found from the marks on the canvas, as time intervals.
+    var K = P.strokes, disagree = K.disagree || [];
+    var strokes = K.frames.map(function (f, i) {
+      return { t0: PT[f[0]], t1: PT[f[1]], bad: !!disagree[i],
+               label: 'stroke ' + (i + 1) + (disagree[i] ? ' · estimators disagree' : '') };
+    });
+    var nBad = disagree.filter(Boolean).length;
+    [['kb', 'Stroke being drawn'], ['kb bad', 'Stroke where the estimators disagree']].forEach(function (k, i) {
+      if (i && !K.disagree) return;
+      var item = html('span', null, $('tip-legend'));
+      html('span', null, item, 'key ' + k[0]);
+      item.appendChild(document.createTextNode(k[1]));
+    });
+    $('strokes-sub').textContent = strokes.length + ' strokes found. A shaded span is the time during which a new mark was appearing on the canvas; ' +
+      'it comes from the camera image alone, not from the tip estimates.' + (K.disagree ? ' Red: during the stroke the two tip estimates are a median of more than ' +
+      K.maxApart + ' mm apart, or more than ' + K.maxPeak + ' mm apart in any frame (' + nBad + ' of ' + strokes.length + ').' : '');
+
+    // Strokes card: canvas height map and one row per stroke.
+    $('height-image').src = 'data:image/jpeg;base64,' + K.heightImage;
+    $('height-ramp').style.background = 'linear-gradient(to right,' + K.ramp.join(',') + ')';
+    $('height-lo').textContent = K.heightLo.toFixed(0) + ' mm';
+    $('height-hi').textContent = K.heightHi.toFixed(0) + ' mm';
+    $('height-none').style.background = K.noDepth;
+    $('stroke-sub').textContent = 'Cut depth is how far a groove sits below the clay beside it, from the depth sensor. ' +
+      'Sensor noise alone gives about ±' + K.cutNoise + ' mm, so values of that size are not real, and a negative value means the groove read as higher than its surroundings. ' +
+      'The clay reads a median of ' + K.clayThickness + ' mm above the marker plane, which is tilted ' + K.baseTilt + '° against the clay surface.';
+    var sHead = html('tr', null, $('stroke-table'));
+    ['#', 'Start (s)', 'End (s)', 'Cut depth (mm)', 'Groove above base (mm)'].concat(K.apart ? ['Tips apart, median (mm)', 'Tips apart, max (mm)', ''] : [])
+      .forEach(function (h) { html('th', h, sHead); });
+    strokes.forEach(function (b, i) {
+      var row = html('tr', null, $('stroke-table'));
+      var fix = function (v, d) { return v == null ? '–' : v.toFixed(d); };
+      [String(i + 1), b.t0.toFixed(1), b.t1.toFixed(1), fix(K.cut[i], 1), fix(K.floor[i], 1)].forEach(function (c) { html('td', c, row); });
+      if (K.apart) {
+        html('td', fix(K.apart[i], 1), row, K.apart[i] > K.maxApart ? 'bad' : '');
+        html('td', fix(K.peak[i], 1), row, K.peak[i] > K.maxPeak ? 'bad' : '');
+        html('td', b.bad ? '⚠ disagree' : '', row, 'left' + (b.bad ? ' bad' : ''));
+      }
+    });
+    timeChart($('chart-level'), { label: 'Mark pixels present on the canvas over time', x: PT,
+      series: [{ name: 'Mark pixels', cls: 's1', y: P.strokes.level }], bands: strokes,
+      fmt: function (v) { return num(Math.round(v)) + ' px'; } });
     var tipSeries = function (field) {
       return NAMES.map(function (n) { return { name: S[n].label, cls: CLS[n], y: S[n][field], key: n }; });
     };
@@ -390,11 +493,127 @@
      ['y', 'Tip y position over time', 0, Math.ceil(P.canvas.height / 100) * 100],
      ['z', 'Tip height above the clay over time', -10, 40]
     ].forEach(function (c) {
-      timeChart($('chart-' + c[0]), { label: c[1], x: PT, series: tipSeries(c[0]), lo: c[2], hi: c[3], fmt: mm, height: 150 });
+      timeChart($('chart-' + c[0]), { label: c[1], x: PT, series: tipSeries(c[0]), lo: c[2], hi: c[3], fmt: mm, height: 150, bands: strokes });
     });
     if (P.disagreement) timeChart($('chart-d'), { label: 'Distance between the two tip estimates over time',
       x: PT, series: [{ name: 'Tip distance', cls: 's1', y: P.disagreement }], lo: 0, hi: 60, fmt: mm });
   }
+
+  // ---- one slice per stroke: everything saved about it -------------------------
+  if (P) (function slices() {
+    var K = P.strokes, L = K.slices, host = $('slices');
+    var fix = function (v, d) { return v == null ? '–' : v.toFixed(d); };
+    $('slices-sub').textContent = 'One learning sample per stroke: what the canvas looked like, what the tool did, and the result. ' +
+      'The five patches are the same ' + L.width.toFixed(0) + ' × ' + L.height.toFixed(0) + ' mm piece of the canvas seen from the front: ' +
+      'the canvas before and after the stroke (hand removed), the stroke\'s mark pixels with each estimator\'s tip path, and the height before and after the cut. ' +
+      'The small charts run over the stroke\'s duration, in the canvas frame. Click a stroke number to show it in the viewer.';
+    var legend = $('slices-legend');
+    NAMES.forEach(function (n) {
+      var item = html('span', null, legend);
+      html('span', null, item, 'key ' + CLS[n].replace('s', 'k'));
+      item.appendChild(document.createTextNode(S[n].label));
+    });
+    [['lower than the clay around it', K.slices.colors[0]], ['level', K.slices.colors[1]], ['higher', K.slices.colors[2]]].forEach(function (k, i) {
+      var item = html('span', null, legend), sw = html('span', null, item, 'swatch');
+      sw.style.background = k[1];
+      item.appendChild(document.createTextNode((i ? '' : 'Height patches: ') + k[0] + (i === 1 ? '' : ' (' + (i ? '+' : '−') + L.reliefMm + ' mm)')));
+    });
+
+    function patch(parent, name, src, draw) {
+      var wrap = html('div', null, parent), box = html('div', null, wrap, 'patch');
+      var img = html('img', null, box); img.src = src; img.alt = name;
+      if (draw) draw(el('svg', { viewBox: '0 0 ' + L.width + ' ' + L.height, preserveAspectRatio: 'none' }, box));
+      html('div', name, wrap, 'patch-name');
+    }
+    function spark(parent, name, series, lo, hi, unit, limit) {
+      // series: [{cls, t: [], y: []}], clipped to [lo, hi]; `limit` draws a dashed threshold line
+      var wrap = html('div', null, parent, 'spark'), head = html('div', null, wrap, 'name');
+      html('span', name, head); html('span', Math.round(lo) + ' to ' + Math.round(hi) + ' ' + unit, head);
+      var W = 200, H = 44, svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', role: 'img', 'aria-label': name }, wrap);
+      var t0 = series[0].t[0], t1 = series[0].t[series[0].t.length - 1];
+      var sx = function (t) { return 2 + (W - 4) * (t1 > t0 ? (t - t0) / (t1 - t0) : 0.5); };
+      var sy = function (v) { return H - 2 - (H - 4) * (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo); };
+      if (lo < 0) el('line', { x1: 0, x2: W, y1: sy(0), y2: sy(0), 'class': 'axis', 'vector-effect': 'non-scaling-stroke' }, svg);
+      if (limit != null) el('line', { x1: 0, x2: W, y1: sy(limit), y2: sy(limit), 'class': 'limit', 'vector-effect': 'non-scaling-stroke' }, svg);
+      series.forEach(function (s) {
+        var d = '', pen = false;
+        s.y.forEach(function (v, i) {
+          if (v == null) { pen = false; return; }
+          d += (pen ? 'L' : 'M') + sx(s.t[i]).toFixed(1) + ' ' + sy(v).toFixed(1); pen = true;
+        });
+        el('path', { d: d, 'class': 'line thin ' + s.cls, 'vector-effect': 'non-scaling-stroke' }, svg);
+      });
+    }
+
+    function strip(parent, name, idx, t) {
+      // One thin row per estimator, filled where its tip is judged to be touching the clay.
+      var wrap = html('div', null, parent, 'spark'), head = html('div', null, wrap, 'name');
+      html('span', name, head); html('span', 'filled = touching', head);
+      var W = 200, H = 6 * NAMES.length, svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', 'class': 'strip', role: 'img', 'aria-label': name }, wrap);
+      var t0 = t[0], span = (t[t.length - 1] - t0) || 1;
+      NAMES.forEach(function (n, r) {
+        idx.forEach(function (j, k) {
+          if (!S[n].contact[j]) return;
+          var x0 = W * (t[k] - t0) / span, x1 = W * ((k + 1 < t.length ? t[k + 1] : t[k]) - t0) / span;
+          el('rect', { x: x0, y: r * 6 + 1, width: Math.max(1, x1 - x0), height: 4, 'class': CLS[n].replace('s', 'd') }, svg);
+        });
+      });
+    }
+
+    K.frames.forEach(function (f, i) {
+      var bad = K.disagree && K.disagree[i], item = L.items[i];
+      var idx = []; for (var j = f[0]; j <= f[1]; j++) idx.push(j);
+      var t = idx.map(function (j) { return PT[j]; });
+      var cell = html('div', null, host, 'slice' + (bad ? ' bad' : ''));
+      var head = html('header', null, cell);
+      var go = html('button', 'Stroke ' + (i + 1), head); go.type = 'button';
+      go.addEventListener('click', function () { seekTime(PT[f[0]]); $('frame').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+      if (bad) html('span', '⚠ disagree', head, 'bad');
+      html('div', PT[f[0]].toFixed(2) + ' – ' + PT[f[1]].toFixed(2) + ' s · frames ' + f[0] + ' – ' + f[1], cell, 'when');
+
+      var patches = html('div', null, cell, 'patches');
+      patch(patches, 'Canvas before', 'data:image/jpeg;base64,' + item.canvasBefore);
+      patch(patches, 'Canvas after', 'data:image/jpeg;base64,' + item.canvasAfter);
+      patch(patches, 'Mark + tip', 'data:image/png;base64,' + item.marks, function (svg) {
+        NAMES.forEach(function (n) {
+          var d = '', pen = false;
+          idx.forEach(function (j) {
+            if (S[n].x[j] == null) { pen = false; return; }
+            d += (pen ? 'L' : 'M') + (S[n].x[j] - item.x0).toFixed(1) + ' ' + (L.height - (S[n].y[j] - item.y0)).toFixed(1); pen = true;
+          });
+          el('path', { d: d, 'class': 'line thin ' + CLS[n], 'vector-effect': 'non-scaling-stroke' }, svg);
+        });
+      });
+      patch(patches, 'Height before', 'data:image/png;base64,' + item.before);
+      patch(patches, 'Height after', 'data:image/png;base64,' + item.after);
+
+      [['Tip x', 'x', item.x0, item.x0 + L.width, 'mm'], ['Tip y', 'y', item.y0, item.y0 + L.height, 'mm'],
+       ['Tip height z', 'z', -10, 20, 'mm'], ['Tool tilt from the canvas normal', 'tilt', 0, 90, '°'],
+       ['Tool heading along the canvas', 'heading', -180, 180, '°']].forEach(function (c) {
+        spark(cell, c[0], NAMES.map(function (n) {
+          return { cls: CLS[n], t: t, y: idx.map(function (j) { return S[n][c[1]][j]; }) };
+        }), c[2], c[3], c[4]);
+      });
+      strip(cell, 'Contact', idx, t);
+      if (P.disagreement) spark(cell, 'Tips apart', [{ cls: 's1', t: t, y: idx.map(function (j) { return P.disagreement[j]; }) }],
+        0, 2 * K.maxPeak, 'mm', K.maxPeak);
+
+      var dl = html('dl', null, cell), e = K.extent[i];
+      var rows = [
+        ['Duration', (PT[f[1]] - PT[f[0]]).toFixed(2) + ' s'],
+        ['Centre x, y', fix(K.centre[i][0], 0) + ', ' + fix(K.centre[i][1], 0) + ' mm'],
+        ['Extent x', fix(e[0], 0) + ' – ' + fix(e[1], 0) + ' mm'],
+        ['Extent y', fix(e[2], 0) + ' – ' + fix(e[3], 0) + ' mm'],
+        ['Mark pixels', num(K.pixels[i])],
+        ['Cut depth (± ' + K.cutNoise + ')', fix(K.cut[i], 1) + ' mm'],
+        ['Groove above base', fix(K.floor[i], 1) + ' mm'],
+        ['Clay beside it above base', fix(K.surface[i], 1) + ' mm']
+      ];
+      if (K.apart) rows.push(['Tips apart, median', fix(K.apart[i], 1) + ' mm', K.apart[i] > K.maxApart],
+                             ['Tips apart, max', fix(K.peak[i], 1) + ' mm', K.peak[i] > K.maxPeak]);
+      rows.forEach(function (r) { html('dt', r[0], dl); html('dd', r[1], dl, r[2] ? 'bad' : ''); });
+    });
+  })();
 
   // Recording health.
   var secondsX = C.droppedPerSecond.map(function (_, i) { return i + 0.5; });
@@ -571,6 +790,8 @@
       notes.push('FoundationPose re-registered ' + (FP.registrations - 1) + ' times after drifting from the marker pose, at ' +
         FP.registeredAt.slice(1).map(function (t) { return t.toFixed(1) + ' s'; }).join(', ') + '.');
     }
+    notes.push('Stroke spans come from marks appearing in the image. A mark is only seen once the hand and tool have moved off it, ' +
+      'so a span can start or end up to about half a second away from the true touch-down and lift-off, usually late.');
     notes.forEach(function (t) { html('li', t, $('notes')); });
 
     var stages = [
@@ -601,6 +822,10 @@
       tipRows.push([S[n].label + ' step', S[n].jitterMm + ' mm/frame']);
     });
     stages.push([(FP ? '5' : '4') + ' · Tip trajectory', 'Tip in the canvas frame per estimator. Step is the median frame-to-frame tip movement.', tipRows]);
+    stages.push([(FP ? '6' : '5') + ' · Strokes', 'Marks that appear on the canvas between the first and last frame, and when each appeared.', [
+      ['Strokes', String(P.strokes.frames.length)],
+      ['Mark area', num(P.strokes.markPixels) + ' mm²'],
+      ['Frames while drawing', num(P.strokes.drawingFrames) + ' / ' + num(P.frames)]]]);
     stages.forEach(function (s) {
       var card = html('div', null, $('stages'), 'stage');
       html('h3', s[0], card);

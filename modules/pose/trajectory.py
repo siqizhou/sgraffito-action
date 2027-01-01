@@ -25,12 +25,13 @@ class Trajectory:
     tip: np.ndarray              # (N, 3) tip position in the canvas frame, metres
     tip_smooth: np.ndarray       # (N, 3) same, median-filtered over time
     tilt_deg: np.ndarray         # (N,) angle between the tool and the canvas normal
+    heading_deg: np.ndarray      # (N,) direction the tool points along the canvas: 0 = +x, 90 = +y
     contact: np.ndarray          # (N,) bool, tip within the contact band of the surface
 
     def as_arrays(self) -> dict[str, np.ndarray]:
         return {"time_s": self.time_s, "frame_number": self.frame_number, "valid": self.valid,
                 "T_canvas_tool": self.T_canvas_tool, "tip_m": self.tip, "tip_smooth_m": self.tip_smooth,
-                "tilt_deg": self.tilt_deg, "contact": self.contact}
+                "tilt_deg": self.tilt_deg, "heading_deg": self.heading_deg, "contact": self.contact}
 
 
 def _rolling_median(values: np.ndarray, valid: np.ndarray, window: int) -> np.ndarray:
@@ -59,7 +60,9 @@ def build_trajectory(source: str, T_cam_tool: np.ndarray, T_canvas_cam: np.ndarr
     tilt = np.full(len(valid), np.nan)
     pointing = np.einsum("nij,j->ni", T_canvas_tool[valid][:, :3, :3], direction)
     tilt[valid] = np.degrees(np.arccos(np.clip(-pointing[:, 2], -1, 1)))   # 0 = straight into the clay
+    heading = np.full(len(valid), np.nan)
+    heading[valid] = np.degrees(np.arctan2(pointing[:, 1], pointing[:, 0]))  # along the canvas: 0 = +x, 90 = +y
 
     contact = np.zeros(len(valid), bool)
     contact[valid] = tip_smooth[valid][:, 2] < contact_band_m
-    return Trajectory(source, time_s, frame_number, valid, T_canvas_tool, tip, tip_smooth, tilt, contact)
+    return Trajectory(source, time_s, frame_number, valid, T_canvas_tool, tip, tip_smooth, tilt, heading, contact)

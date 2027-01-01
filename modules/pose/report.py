@@ -12,6 +12,10 @@ import base64
 import cv2
 import numpy as np
 
+from data_parser.visualize import _NO_DEPTH, _RAMP, _hex_rgb, _lut
+
+from strokes.dataset import canvas_state
+
 from . import geometry as geo
 
 # RGB, matched to the page's series colors.
@@ -63,7 +67,74 @@ def _series(values: np.ndarray, scale: float = 1.0, digits: int = 2) -> list:
     return [None if np.isnan(v) else round(float(v) * scale, digits) for v in values]
 
 
-def pose_section(recording, canvas, tool, faces, trajectories, fp_result, mesh,
+def _height_image(height_mm: np.ndarray, strokes, scale: int = 2) -> tuple[str, float, float]:
+    """Front-view height map as a JPEG (light = low, dark = high), with stroke numbers; and its range."""
+    lo, hi = (float(v) for v in np.nanpercentile(height_mm, [2, 98]))
+    level = np.clip((np.nan_to_num(height_mm, nan=lo) - lo) / (hi - lo), 0, 1)
+    image = _lut()[(level * 255).astype(np.uint8)]
+    image[np.isnan(height_mm)] = _hex_rgb(_NO_DEPTH)
+    image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST)
+    rows = image.shape[0]
+    for stroke in strokes.strokes:
+        x, top = stroke.centre_mm[0], stroke.extent_mm[3]
+        label = str(stroke.index)
+        width = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)[0][0]
+        at = (int(x * scale - width / 2), int(rows - (top + 6) * scale))
+        cv2.putText(image, label, at, cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 3, cv2.LINE_AA)
+        cv2.putText(image, label, at, cv2.FONT_HERSHEY_SIMPLEX, 0.45, (25, 25, 25), 1, cv2.LINE_AA)
+    return _jpeg(image, 88), lo, hi
+
+
+# Height relative to the clay around a stroke: blue = lower, orange = higher, grey = level.
+_BELOW, _LEVEL, _ABOVE = (37, 125, 224), (228, 228, 228), (244, 114, 48)
+_RELIEF_MM = 3.0
+
+
+def _png(rgb: np.ndarray) -> str:
+    return base64.b64encode(cv2.imencode(".png", rgb[..., ::-1])[1].tobytes()).decode("ascii")
+
+
+def _relief(height_mm: np.ndarray) -> np.ndarray:
+    """Color image of a height patch relative to its own median, over +-_RELIEF_MM."""
+    t = np.clip((height_mm - np.nanmedian(height_mm)) / _RELIEF_MM, -1, 1)
+    t = np.nan_to_num(t)[..., None]
+    image = np.where(t < 0, np.array(_LEVEL) + (np.array(_BELOW) - _LEVEL) * -t, np.array(_LEVEL) + (np.array(_ABOVE) - _LEVEL) * t)
+    image[np.isnan(height_mm)] = 255
+    return image.astype(np.uint8)
+
+
+def _stroke_slices(recording, canvas, strokes, depth, margin_mm: float = 10.0, px_per_mm: int = 3) -> dict:
+    """One same-sized front-view patch per stroke: canvas before and after it, its mark pixels, height before and after."""
+    rows, cols = strokes.mark_mask.shape
+    mm_per_px = canvas.width_m * 1e3 / cols
+    state = lambda done: canvas_state(strokes.clean_rgb, strokes.finished_rgb, strokes.stroke_map, done)
+    extents = np.array([s.extent_mm for s in strokes.strokes])
+    width = float((extents[:, 1] - extents[:, 0]).max() + 2 * margin_mm)
+    height = float((extents[:, 3] - extents[:, 2]).max() + 2 * margin_mm)
+    grow = lambda image: cv2.resize(image, None, fx=px_per_mm, fy=px_per_mm, interpolation=cv2.INTER_NEAREST)
+    items = []
+    for stroke in strokes.strokes:
+        x0 = (stroke.extent_mm[0] + stroke.extent_mm[1] - width) / 2       # patch corner in canvas mm
+        y0 = (stroke.extent_mm[2] + stroke.extent_mm[3] - height) / 2
+        c0, c1 = (int(round(v / mm_per_px)) for v in (x0, x0 + width))
+        r0, r1 = (rows - int(round(v / mm_per_px)) for v in (y0 + height, y0))
+        # Pad first so a patch that reaches past the canvas edge still has the full size.
+        cut = lambda image, fill: cv2.copyMakeBorder(image, rows, rows, cols, cols, cv2.BORDER_CONSTANT,
+                                                     value=fill)[r0 + rows:r1 + rows, c0 + cols:c1 + cols]
+        marks = np.full((rows, cols, 3), 255, np.uint8)
+        marks[strokes.mark_mask] = (200, 200, 200)                          # other strokes, faint
+        marks[strokes.stroke_map == stroke.index] = (60, 60, 60)
+        items.append({"x0": round(x0, 1), "y0": round(y0, 1),
+                      "canvasBefore": _jpeg(grow(cut(state(stroke.index - 1), (128, 128, 128))), 85),
+                      "canvasAfter": _jpeg(grow(cut(state(stroke.index), (128, 128, 128))), 85),
+                      "marks": _png(grow(cut(marks, (255, 255, 255)))),
+                      "before": _png(grow(_relief(cut(depth.height_clean_mm, np.nan)))),
+                      "after": _png(grow(_relief(cut(depth.height_finished_mm, np.nan))))})
+    return {"width": round(width, 1), "height": round(height, 1), "reliefMm": _RELIEF_MM, "items": items,
+            "colors": ["#%02x%02x%02x" % c for c in (_BELOW, _LEVEL, _ABOVE)]}
+
+
+def pose_section(recording, canvas, tool, faces, trajectories, fp_result, mesh, strokes, depth, agreement,
                  picks: list[int], image_width: int = 720) -> tuple[dict, list[str]]:
     """The page's `pose` data, and one annotated JPEG per frame index in `picks`."""
     n = len(recording)
@@ -88,6 +159,7 @@ def pose_section(recording, canvas, tool, faces, trajectories, fp_result, mesh,
             "label": LABELS[name],
             "x": _series(trajectory.tip_smooth[:, 0], 1e3), "y": _series(trajectory.tip_smooth[:, 1], 1e3),
             "z": _series(trajectory.tip_smooth[:, 2], 1e3),
+            "tilt": _series(trajectory.tilt_deg, 1, 1), "heading": _series(trajectory.heading_deg, 1, 1),
             "contact": [bool(c) for c in trajectory.contact],
             "frames": int(v.sum()), "jitterMm": round(float(np.median(steps)) * 1e3, 2),
         }
@@ -98,6 +170,7 @@ def pose_section(recording, canvas, tool, faces, trajectories, fp_result, mesh,
         disagreement = _series(np.linalg.norm(a.tip - b.tip, axis=1), 1e3)
 
     cal, cube = tool.tip_calibration, tool.cube
+    height_image, height_lo, height_hi = _height_image(depth.height_finished_mm, strokes)
     section = {
         "frames": n,
         "faces": [int(f) for f in faces],
@@ -117,5 +190,25 @@ def pose_section(recording, canvas, tool, faces, trajectories, fp_result, mesh,
             "registrations": int(fp_result.registered.sum()),
             "registeredAt": [round(float(recording.times_s[i]), 2) for i in np.nonzero(fp_result.registered)[0]],
             "meshTriangles": len(mesh.faces)},
+        # Strokes as [first frame, last frame] among the paired frames.
+        "strokes": {"frames": [[s.start_frame, s.end_frame] for s in strokes.strokes],
+                    "cut": _series(depth.cut_mm), "floor": _series(depth.floor_mm, digits=1),
+                    "surface": _series(depth.surface_mm, digits=1),
+                    "centre": [[round(v, 1) for v in s.centre_mm] for s in strokes.strokes],
+                    "extent": [[round(v, 1) for v in s.extent_mm] for s in strokes.strokes],
+                    "pixels": [s.pixels for s in strokes.strokes],
+                    "slices": _stroke_slices(recording, canvas, strokes, depth),
+                    "cutNoise": round(depth.cut_noise_mm, 1),
+                    "clayThickness": round(depth.clay_thickness_mm, 1), "baseTilt": round(depth.base_tilt_deg, 1),
+                    "heightImage": height_image, "heightLo": round(height_lo, 1), "heightHi": round(height_hi, 1),
+                    "ramp": _RAMP, "noDepth": _NO_DEPTH,
+                    "apart": None if agreement is None else _series(agreement.distance_mm, digits=1),
+                    "disagree": None if agreement is None else [bool(f) for f in agreement.flagged],
+                    "maxApart": None if agreement is None else agreement.config.max_distance_mm,
+                    "peak": None if agreement is None else _series(agreement.peak_mm, digits=1),
+                    "maxPeak": None if agreement is None else agreement.config.max_peak_mm,
+                    "level": [int(v) for v in strokes.mark_level],
+                    "markPixels": strokes.mark_pixels,
+                    "drawingFrames": int((strokes.stroke_id > 0).sum())},
     }
     return section, images
