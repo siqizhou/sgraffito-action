@@ -1,0 +1,31 @@
+% !TEX program = pdflatex
+% ---------------------------------------------------------------------
+%  Notes template
+%
+%  Packages, layout and helper macros all live in notes.cls. Keep this
+%  file for document-specific settings and content only.
+%
+%  Provided by notes.cls:
+%    \title / \author / \date     running header fields, footer date, PDF metadata
+%    problem, boxsec              framed environments
+%    L{w} C{w} R{w}               fixed-width, vertically centred table columns
+%    \hi \hcyan \circled \todo \done \itemTri \HRule \rr \nl
+% ---------------------------------------------------------------------
+\documentclass[11pt,letterpaper]{notes}
+
+\title{TITLE}
+\author{NAME}
+\date{\today}                       % footer: "last revised: ..."
+
+% Document-specific packages and macros go here.
+
+
+\begin{document}
+
+xxx
+
+\clearpage
+\bibliographystyle{SageH}           % SageH = author-year, SageV = numeric
+\bibliography{reference}
+
+\end{document}
