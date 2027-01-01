@@ -14,6 +14,10 @@ RUNNING (agents started in the Claude session of 2027-01-01; they die with the s
 can be wiped on reboot; their briefs are in todo.txt, "Investigations handed to agents")
   Scratch root: /tmp/claude-1000/s/469672022826/scratchpad/
   1 tracker seeding: finished and in the repo (findings.txt).
+  10 code clean-up (started after the commits of 2027-01-01): an agent is organising modules/ (no redundancy,
+    a plain-language docstring on every function, shorter smoother.py and run_pose_pipeline.py, evaluate.py
+    added) and must reproduce data/agent_results/before_cleanup/ exactly. It edits modules/ but does not commit.
+    When it reports: check its comparison, write findings, commit as a separate commit.
   6 physics clay model (Newton MPM)    -> agent_mpm/     (GPU)            feeds the simulated replay
   7 SAM 2 vs SAM 3 on trial3           -> agent_sam/     (GPU)            feeds step 3
   8 mocap ground truth for trial3: finished (findings.txt); result in data/agent_results/mocap/.

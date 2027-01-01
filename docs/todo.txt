@@ -19,7 +19,7 @@
 [] move the mocap alignment into the repo (modules/, with ezc3d in the setup script) once the benchmark is wanted
 
 # After the best solution is found (owner, 2027-01-01)
-[] commit it (authorised once it is in the repo and checked on both trials)
+[x] commit it: 8b67633 (pipeline) and 10132b3 (notes), 2027-01-01, not pushed
 [] organise the code, as a separate step: no redundancy; readable; a docstring for every function, in words a junior
    student can follow; concise; same outputs and run time as before (compare the saved trajectories and timings
    before and after the clean-up)
