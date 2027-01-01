@@ -229,6 +229,7 @@ From the fast physics clay (2027-01-01 evening)
      functions (detect_strokes, load_strokes, stage_strokes ...), fields (stroke, stroke_id, stroke_map, per_stroke ...),
      files (strokes.npz -> actions.npz, cache 6_strokes.pkl), the HTML report and its template, docstrings, READMEs,
      setup.sh, the skills, docs/idea_development/main.tex, status.txt / todo.txt going forward
-   - about 500 places in ~30 files; dated findings.txt entries keep their wording, with one note at the rename
+   - about 500 places in ~30 files; owner confirmed "yes everything change to actions; do this right after the agents
+     finish": prose and the older notes (findings.txt included) change too, with one note at the rename
    - check: values identical to before apart from names (compare with a name map), evaluate.py same numbers;
      regenerate stage 6 caches (their pickles name the old module) and rename the files in data/trial*/pose/
