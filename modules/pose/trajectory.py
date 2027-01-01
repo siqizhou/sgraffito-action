@@ -1,0 +1,65 @@
+"""Stage 5 - the tip trajectory in the canvas frame.
+
+Turns tool poses from any estimator into what a policy needs: where the tip is on
+the canvas, how the tool is tilted, and whether it is touching.
+
+Canvas frame (see canvas.py): x right, y up, z out of the clay, metres.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from . import geometry as geo
+
+
+@dataclass
+class Trajectory:
+    source: str                  # which estimator produced the tool poses
+    time_s: np.ndarray           # (N,)
+    frame_number: np.ndarray     # (N,) camera frame counter (gaps = dropped frames)
+    valid: np.ndarray            # (N,) bool, False where the tool was not found
+    T_canvas_tool: np.ndarray    # (N, 4, 4) tool pose in the canvas frame
+    tip: np.ndarray              # (N, 3) tip position in the canvas frame, metres
+    tip_smooth: np.ndarray       # (N, 3) same, median-filtered over time
+    tilt_deg: np.ndarray         # (N,) angle between the tool and the canvas normal
+    contact: np.ndarray          # (N,) bool, tip within the contact band of the surface
+
+    def as_arrays(self) -> dict[str, np.ndarray]:
+        return {"time_s": self.time_s, "frame_number": self.frame_number, "valid": self.valid,
+                "T_canvas_tool": self.T_canvas_tool, "tip_m": self.tip, "tip_smooth_m": self.tip_smooth,
+                "tilt_deg": self.tilt_deg, "contact": self.contact}
+
+
+def _rolling_median(values: np.ndarray, valid: np.ndarray, window: int) -> np.ndarray:
+    """Median over a centred window of valid samples; NaN where nothing is valid."""
+    out = np.full_like(values, np.nan)
+    half = window // 2
+    for i in np.nonzero(valid)[0]:
+        lo, hi = max(0, i - half), min(len(values), i + half + 1)
+        out[i] = np.median(values[lo:hi][valid[lo:hi]], 0)
+    return out
+
+
+def build_trajectory(source: str, T_cam_tool: np.ndarray, T_canvas_cam: np.ndarray,
+                     tip_in_tool: np.ndarray, time_s: np.ndarray, frame_number: np.ndarray,
+                     contact_band_m: float, smooth_window: int = 5) -> Trajectory:
+    valid = ~np.isnan(T_cam_tool[:, 0, 0])
+    T_canvas_tool = np.full_like(T_cam_tool, np.nan)
+    T_canvas_tool[valid] = T_canvas_cam @ T_cam_tool[valid]
+
+    tip = np.full((len(valid), 3), np.nan)
+    tip[valid] = np.einsum("nij,j->ni", T_canvas_tool[valid], np.append(tip_in_tool, 1.0))[:, :3]
+    tip_smooth = _rolling_median(tip, valid, smooth_window)
+
+    # Tool direction: from the cube towards the tip, in the canvas frame.
+    direction = tip_in_tool / np.linalg.norm(tip_in_tool)
+    tilt = np.full(len(valid), np.nan)
+    pointing = np.einsum("nij,j->ni", T_canvas_tool[valid][:, :3, :3], direction)
+    tilt[valid] = np.degrees(np.arccos(np.clip(-pointing[:, 2], -1, 1)))   # 0 = straight into the clay
+
+    contact = np.zeros(len(valid), bool)
+    contact[valid] = tip_smooth[valid][:, 2] < contact_band_m
+    return Trajectory(source, time_s, frame_number, valid, T_canvas_tool, tip, tip_smooth, tilt, contact)

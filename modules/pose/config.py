@@ -1,0 +1,39 @@
+"""Everything a new recording might need changed lives here."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class CanvasConfig:
+    # Board markers (see the first frame of the recording): the canvas frame has
+    # its origin at `origin_marker`, x towards `x_marker`, y towards `y_marker`.
+    origin_marker: int = 11
+    x_marker: int = 12
+    y_marker: int = 10
+    # The clay sits inside the marker rectangle; fit the surface plane on the
+    # rectangle shrunk by this fraction so the fit stays on clay.
+    surface_margin: float = 0.15
+    # Frames used to build the static background depth image.
+    background_frames: int = 80
+    # The hand and tool are always in front of the canvas, so the background is
+    # taken as a high percentile of each pixel's depth over time.
+    background_percentile: float = 85.0
+    # Depth readings within this distance of the surface plane count as clay.
+    surface_band_m: float = 0.010
+
+
+@dataclass
+class ToolConfig:
+    marker_ids: tuple[int, ...] = (0, 1, 2, 3, 4, 5)   # faces of the cube on the tool
+    # Contact frames (tip touching the canvas) are those where the tip is within
+    # this distance of the surface; used to calibrate the tip and label strokes.
+    contact_band_m: float = 0.0015
+
+
+@dataclass
+class PipelineConfig:
+    marker_dictionary: str = "DICT_4X4_50"
+    canvas: CanvasConfig = field(default_factory=CanvasConfig)
+    tool: ToolConfig = field(default_factory=ToolConfig)

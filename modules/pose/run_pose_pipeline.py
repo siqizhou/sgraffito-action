@@ -1,0 +1,166 @@
+"""Tool-tip pose pipeline for one recording.
+
+    source third_party/env.sh
+    $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial1/Recording_1.db3
+
+Outputs, next to the recording:
+
+    <recording>.html                  the one page: recording overview + pose results
+    pose/trajectory_<estimator>.npz   tip and tool pose in the canvas frame, per frame
+    pose/cache/                       per-stage results; delete a file to redo that stage
+
+Stages:
+
+    1 markers          fiducials in every frame, measured in 3D with depth
+    2 canvas           the clay surface and its coordinate frame
+    3 marker_cube      cube calibration and a marker-based tool pose per frame
+    4 tool_model       tip + handle calibration, mesh for FoundationPose
+    5 foundation_pose  FoundationPose register + track
+    6 trajectory       tip in the canvas frame, for both estimators
+    7 page             the HTML page
+
+Use --skip-foundation-pose to run the marker-only path (no GPU needed).
+"""
+
+from __future__ import annotations
+
+import argparse
+import pickle
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+# Import from modules/ (not from this folder, whose file names could shadow other packages).
+sys.path[0] = str(Path(__file__).resolve().parents[1])
+from data_parser import visualize  # noqa: E402
+from pose import geometry as geo  # noqa: E402
+from pose.canvas import estimate_canvas  # noqa: E402
+from pose.config import PipelineConfig  # noqa: E402
+from pose.marker_cube import calibrate_cube  # noqa: E402
+from pose.markers import MarkerDetector  # noqa: E402
+from pose.rgbd import RgbdRecording  # noqa: E402
+from pose.tool_model import ToolModel, build_mesh, calibrate_tip, measure_handle, silhouette  # noqa: E402
+from pose.trajectory import build_trajectory  # noqa: E402
+
+
+def cached(path: Path, compute, force: bool = False):
+    """Load a stage result from `path`, or compute and save it."""
+    if path.exists() and not force:
+        print(f"  cached   {path.name}")
+        return pickle.loads(path.read_bytes())
+    start = time.time()
+    result = compute()
+    path.write_bytes(pickle.dumps(result))
+    print(f"  computed {path.name} in {time.time() - start:.1f} s")
+    return result
+
+
+def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool = True,
+        mesh_parts: str = "cube", force: bool = False) -> Path:
+    out = Path(recording_path).parent / "pose"
+    cache = out / "cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    recording = RgbdRecording(recording_path)
+    detector = MarkerDetector(config.marker_dictionary)
+    K, n = recording.K, len(recording)
+    print(f"{recording_path}: {n} paired frames")
+
+    print("1 markers")
+    observations = cached(cache / "1_markers.pkl", lambda: [
+        detector.detect(f.rgb, f.depth_m, f.K) for f in recording.frames()], force)
+
+    print("2 canvas")
+    canvas = cached(cache / "2_canvas.pkl", lambda: estimate_canvas(recording, detector, config.canvas), force)
+    print(f"  {canvas.width_m * 1e3:.1f} x {canvas.height_m * 1e3:.1f} mm between markers, "
+          f"surface rms {canvas.surface_rms_m * 1e3:.2f} mm")
+
+    print("3 marker cube")
+
+    def marker_stage():
+        cube = calibrate_cube(observations, K, config.tool.marker_ids)
+        poses, faces, previous = np.full((n, 4, 4), np.nan), np.zeros(n, int), None
+        for i, frame_observations in enumerate(observations):
+            result = cube.pose(frame_observations, K, previous)
+            if result is not None:
+                poses[i], faces[i] = result
+                previous = poses[i]
+        return cube, poses, faces
+
+    cube, marker_poses, faces = cached(cache / "3_marker_cube.pkl", marker_stage, force)
+    print(f"  marker {cube.marker_side_m * 1e3:.2f} mm, cube {cube.cube_side_m * 1e3:.2f} mm, "
+          f"pose in {int((faces > 0).sum())}/{n} frames ({int((faces >= 2).sum())} with 2+ faces)")
+
+    print("4 tool model")
+
+    def tool_stage():
+        seen = faces > 0
+        tip = calibrate_tip(canvas.T_canvas_cam @ marker_poses[seen], band_m=config.tool.contact_band_m)
+        trusted = {int(i): marker_poses[i] for i in np.nonzero(faces >= 2)[0]}
+        return ToolModel(cube, tip, measure_handle(recording, trusted))
+
+    tool = cached(cache / "4_tool_model.pkl", tool_stage, force)
+    mesh = build_mesh(tool, config.marker_dictionary, mesh_parts)
+    mesh_path = cache / f"tool_{mesh_parts}.ply"
+    mesh.write_ply(mesh_path)
+    calibration = tool.tip_calibration
+    print(f"  tip at {np.round(tool.tip * 1e3, 1)} mm in the tool frame "
+          f"({calibration.contact_frames}/{calibration.frames} contact frames, "
+          f"height rms {calibration.residual_rms_m * 1e3:.2f} mm); mesh -> {mesh_path.name}")
+
+    estimates = {"markers": marker_poses}
+    fp_result = None
+    if use_foundation_pose:
+        print("5 foundation pose")
+
+        def fp_stage():
+            from pose.foundation_pose import FoundationPoseConfig, FoundationPoseTracker
+            shape = recording.frame(0).depth_m.shape
+            # Masks and drift references come from frames where 2+ cube faces agree.
+            trusted = np.nonzero(faces >= 2)[0]
+            masks = {int(i): silhouette(mesh, marker_poses[i], K, shape) for i in trusted}
+            reference = {int(i): marker_poses[i] for i in trusted}
+            tracker = FoundationPoseTracker(mesh_path, (shape[1], shape[0]), FoundationPoseConfig())
+            try:
+                return tracker.run(recording.frames(), masks, reference, n,
+                                   progress=lambda i: print(f"  frame {i}/{n}", end="\r") if i % 100 == 0 else None)
+            finally:
+                tracker.close()
+
+        fp_result = cached(cache / f"5_foundation_pose_{mesh_parts}.pkl", fp_stage, force)
+        estimates["foundation_pose"] = fp_result.T_cam_tool
+        print(f"  {int((~np.isnan(fp_result.T_cam_tool[:, 0, 0])).sum())}/{n} frames, "
+              f"{int(fp_result.registered.sum())} registrations, "
+              f"{fp_result.seconds_per_frame * 1e3:.1f} ms per frame")
+
+    print("6 trajectory")
+    trajectories = {name: build_trajectory(name, poses, canvas.T_canvas_cam, tool.tip, recording.times_s,
+                                           recording.frame_numbers, config.tool.contact_band_m)
+                    for name, poses in estimates.items()}
+    for name, trajectory in trajectories.items():
+        np.savez(out / f"trajectory_{name}.npz", **trajectory.as_arrays())
+        print(f"  {name}: tip in {int(trajectory.valid.sum())}/{n} frames, "
+              f"{int(trajectory.contact.sum())} in contact -> trajectory_{name}.npz")
+
+    print("7 page")
+    from pose.report import pose_section
+    page = cached(cache / "0_overview.pkl", lambda: visualize.overview(recording_path), force)
+    page["pose"], images = pose_section(recording, canvas, tool, faces, trajectories, fp_result, mesh,
+                                        picks=[frame["i"] for frame in page["viewer"]])
+    for frame, image in zip(page["viewer"], images):
+        frame["image"] = image  # the same frame, with the pipeline's overlays drawn on it
+    path = visualize.write_page(page, Path(recording_path).with_suffix(".html"))
+    print(f"  wrote {path}")
+    return path
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("recording")
+    parser.add_argument("--skip-foundation-pose", action="store_true")
+    parser.add_argument("--mesh", choices=("cube", "tool"), default="cube",
+                        help="what FoundationPose tracks: the marker cube alone, or the whole tool")
+    parser.add_argument("--force", action="store_true", help="recompute every stage")
+    args = parser.parse_args()
+    run(args.recording, PipelineConfig(), not args.skip_foundation_pose, args.mesh, args.force)
