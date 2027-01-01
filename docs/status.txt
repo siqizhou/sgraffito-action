@@ -1,7 +1,7 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-01, morning
+Last updated: 2027-01-01 20:50 (machine clock)
 
 GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator, working without the
@@ -10,21 +10,29 @@ GOAL RIGHT NOW
   (SAM masks, model of the mount) -> 4 render-and-compare only if needed. In parallel: a simulated replay with two
   clay models behind one interface (heightfield carve and physics), physics preferred.
 
-RUNNING (agents started in the Claude session of 2027-01-01; they die with the session and their scratch folders
-can be wiped on reboot; their briefs are in todo.txt, "Investigations handed to agents")
-  Scratch root: /tmp/claude-1000/s/469672022826/scratchpad/
+RUNNING (three agents, restarted 2027-01-01 20:45 machine clock in a new Claude session after the first session
+died about 19:45; they die with the session; the continuation briefs are in todo.txt, item 16)
+  Dates: entries below and in findings.txt marked "2027-01-02" were written the same evening (machine clock
+  2027-01-01); the order of the entries is right, the day label is one ahead.
+  Scratch root now: /tmp/claude-1000/s/590811535916/scratchpad/ (old one, still readable until a reboot:
+  /tmp/claude-1000/s/469672022826/scratchpad/)
+  13 estimate through frame gaps + missing tops of marks + trial2 sideways jumps + render-vs-video measure.
+    Edits modules/pose/{smoother,evaluate,trajectory,run_pose_pipeline}.py and modules/strokes/; no commit.
+    Keeps data/agent_results/gaps/. Partial state when the first agent died: states at dropped frames and the
+    render-vs-video measure are in the tree; trial1 first-20% mark coverage 0.797 -> 0.876, burst held-out
+    median 1.59 -> 1.29 mm, but pieces on time 0.983 -> 0.961 and false-contact area 0.19 (0.40 in the first
+    15 mm) - not checked, not a conclusion. When it reports: rerun evaluate.py, look at its figures, findings, commit.
+  14 simulated replay into the repo as modules/sim/. Edits modules/sim/, modules/pose/replay.py, setup.sh,
+    third_party/setup_sim.sh, .gitignore; no commit. Keeps data/agent_results/sim_repo/ (heightfield videos and
+    per-mark groove reach for both trials exist; physics through the repo entry point not yet shown).
+    Env: /home/siqizhou/second_ssd/envs/sgraffito-sim/ (source third_party/env_sim.sh).
+  12 physics clay model fast + trustworthy (owner: physics is the default). Writes only data/agent_results/mpm_fast/;
+    deliverable data/agent_results/mpm_fast/physics_clay.py, to be dropped into modules/sim/ by me after 14 lands.
+    Partial: 446 s per metre of groove at 0.5 mm cells (16 mm test); depth changes ~30% with replay speed (unexplained).
   1 tracker seeding: finished and in the repo (findings.txt).
   10 code clean-up: DONE and committed (0f9095f), see findings 2027-01-01.
   15 QUEUED (owner): code clean-up round 2 with several agents once 12-14 are committed; brief in docs/todo.txt.
-  14 simulated replay into the repo as modules/sim/ (RUNNING, started 2027-01-02; owner: "integrate the sim part
-    and push everything"). Tool path from carving frames + both clay models behind one interface (physics default)
-    + MuJoCo render + own env on the second disk. Does not commit; keeps data/agent_results/sim_repo/.
-    Owner authorised pushing: branch pushed up to cf9fa2e on 2027-01-02; push each verified commit of this work.
-  13 estimate through frame gaps + missing tops of marks (RUNNING, started 2027-01-02). Edits modules/, does not
-    commit; keeps data/agent_results/gaps/. When it reports: rerun evaluate.py, look at its figures, findings, commit.
-  12 physics clay model fast + default (RUNNING, started 2027-01-02; owner decision: physics is the default).
-    Works from data/agent_results/mpm/ and scratch agent_mpm/ (env there), keeps data/agent_results/mpm_fast/.
-  11 canvas comparison as refinement: DONE and committed, see findings 2027-01-01. No agents are running.
+  11 canvas comparison as refinement: DONE and committed, see findings 2027-01-01.
     Next candidates: render the tool into the front view to mask the tip (tightens intervals), tip covariance,
     3D simulated replay in the repo with the latest trajectory.
   6 physics clay model: DONE, see findings 2027-01-01 (works, 200x real time, not yet trustworthy;

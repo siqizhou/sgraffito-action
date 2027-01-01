@@ -186,3 +186,15 @@ From the canvas comparison (2027-01-01)
      both trials, evaluate.py identical, run time no worse); smoother.py back under ~300 lines
    - navigation: a short README per module folder (what each file does, in pipeline order, how to run), one entry
      point per task, consistent names; docstrings a junior researcher can read
+
+16. Agents 12, 13, 14 restarted (2027-01-01 20:45 machine clock; the first session died about 19:45 mid-work)
+   Each was told: the previous agent's partial work is in the tree / data/agent_results/<task>/ and the old scratch;
+   continue, do not start over; no commit. File ownership so they do not collide:
+   - 13 (gaps, tops, sideways jumps, render-vs-video as measure and as the mark term): modules/pose/{smoother,
+     evaluate,trajectory,run_pose_pipeline}.py, modules/strokes/; results in data/agent_results/gaps/
+   - 14 (sim replay in the repo; heightfield preview + prototype physics through one entry point, plate tip,
+     MuJoCo render, setup script tested): modules/sim/, modules/pose/replay.py, setup.sh, third_party/setup_sim.sh,
+     .gitignore; results in data/agent_results/sim_repo/
+   - 12 (physics fast and trustworthy: speed, grid / step / replay-speed convergence, full trial1 and trial2 runs):
+     only data/agent_results/mpm_fast/; deliverable physics_clay.py with the interface of modules/sim/physics_clay.py
+   If the session dies again: rerun these three from this item and the state described in status.txt.
