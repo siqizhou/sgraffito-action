@@ -581,3 +581,22 @@ what it means. Open tasks are in todo.txt.
   carving states), compare with the observed canvas per frame on visible pixels, residual both ways (seen marked
   but not rendered = missed contact; rendered but seen clean = false contact); use it as the fixed measure in
   evaluate.py and as the mark term of the estimator; show residual maps and a side-by-side video.
+
+2027-01-02  Current estimate per stroke; sideways jumps in trial2; sim with full lines
+  Shown:  page "Current estimate for every line" (artifact B3hVP1hoNqZcsVhMEb7uFm; script and snapshot in
+          data/agent_results/report_current/): per stroke the carving path on the mark, tip height over time,
+          and a table (frames lost, mark covered, first 15 mm, distance to mark, height, sigma).
+  Found:  - trial1 clear strokes 96-100% covered, 0.4-0.8 mm median to the mark; the 7 burst strokes have
+            12-27 carving frames each; tip height while carving drifts from -3 mm (stroke 1) to +2 mm (later).
+          - trial2 sideways jumps (owner: "fix the sideways jumps in trial 2"): frames 1112-1115 (t 49.5-50.4 s)
+            the carving tip hops from line 6 (x~155) to the already carved line 5 (x~143) and back 7.7 mm within
+            one 0.03 s frame interval, carving probability >= 0.96. FoundationPose is wrong by ~10 mm on frames
+            1113-1114 (inside a burst), the marker estimate disagrees (weight 0.34) or is missing; the carving
+            term confirms the wrong pose because it lands on a mark, and the motion prior does not stop it.
+            Only 3 consecutive carving pairs jump more than 5 mm sideways; 26 of 1839 carving frames are more
+            than 2 mm from any mark pixel. Many "zigzags" in the plots are the two passes per line, not jumps.
+          - the 3D height-map replay driven by all carving frames (not stroke windows) carves trial1 lines to
+            full length; burst strokes come out dotted because nothing is carved between frames.
+  Means:  sideways jumps handed to agent 13 (same estimator) with a fixed measure to add (sideways step and
+          implied acceleration between consecutive carving states). Sim integration (agent 14) already carves
+          along the path between frames.
