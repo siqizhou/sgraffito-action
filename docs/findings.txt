@@ -557,3 +557,18 @@ what it means. Open tasks are in todo.txt.
   Means:  clay models are driven from the trajectory's carving frames over the whole recording, never from
           stroke windows. Told to the running physics agent (12). Also the cause of the "~0.7 coverage" noted
           in the prototype entry.
+
+2027-01-02  The estimate still misses the top (start) of the lines, worst where frames are missing
+  Asked (owner): "the estimator is still not getting the top of the lines when the frames are missing?"
+  Found (trial1, current trajectory; figure data/agent_results/canvas_compare/figures/trial1_top_of_lines.png):
+          Yes. Share of each mark's centre line within 2 mm of a frame estimated as carving: 0.97 on the 11
+          clear strokes, 0.47 on the 7 burst strokes (17-31 frames each). Joining consecutive carving frames by
+          straight lines: 0.97 / 0.93; for the top 15 mm of the mark: 0.93 clear, 0.85 burst (worst 0.73).
+          Nearly every mark misses its top 1-4 mm (carving starts at y ~366-367, marks reach 370-371).
+          At the top of burst strokes the tip is estimated 2-2.7 mm above the clay and few frames there are
+          judged carving (stroke 14: 4 of 16).
+  Cause:  (1) the trajectory has no state where frames were dropped, so carving inside a gap is not in the output;
+          (2) stroke starts are judged "not carving" (reason not yet measured).
+  Means:  agent 13 started: states at the dropped-frame times (motion prior + canvas terms only), find the cause
+          of the missing tops, add a fixed measure to evaluate.py (centre-line coverage by the carving path,
+          whole mark / first 15 mm, clear / burst).
