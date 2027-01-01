@@ -1,7 +1,7 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-01 21:50 (machine clock)
+Last updated: 2027-01-01 22:15 (machine clock)
 
 GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator, working without the
@@ -10,20 +10,18 @@ GOAL RIGHT NOW
   (SAM masks, model of the mount) -> 4 render-and-compare only if needed. In parallel: a simulated replay with two
   clay models behind one interface (heightfield carve and physics), physics preferred.
 
-RUNNING (three agents, restarted 2027-01-01 20:45 machine clock in a new Claude session after the first session
-died about 19:45; they die with the session; the continuation briefs are in todo.txt, item 16)
-  Dates: entries below and in findings.txt marked "2027-01-02" were written the same evening (machine clock
-  2027-01-01); the order of the entries is right, the day label is one ahead.
-  Scratch root now: /tmp/claude-1000/s/590811535916/scratchpad/ (old one, still readable until a reboot:
-  /tmp/claude-1000/s/469672022826/scratchpad/)
+RUNNING
+  Nothing is running. Agents 12, 13, 14 finished on 2027-01-01 evening; all three checked, shown, committed, pushed.
+  Dates: findings entries marked "2027-01-02" were written the same evening (machine clock 2027-01-01).
+  Scratch root of this session: /tmp/claude-1000/s/590811535916/scratchpad/ (old: .../469672022826/scratchpad/,
+  holds the only Python with matplotlib + OpenCV + SciPy together, agent_mpm/env, used by the physics figures).
   13 estimate through the dropped frames, tops, sideways jumps: DONE, checked (evaluate.py rerun, identical),
     shown (https://claude.ai/artifact/3xPQkiUwQqN6ctHZ1BmuUQ), committed and pushed. See findings, last two entries.
     NOT done from the owner's list: the pixel render as a term inside the estimator (it is the measure only).
   14 simulated replay in the repo (modules/sim/): DONE, shown (https://claude.ai/artifact/X23N2oSJuNSvimS2F2RWMB),
     rerun on the new trajectory, committed and pushed. modules/pose/replay.py is gone.
-  12 physics clay model fast + trustworthy (owner: physics is the default). Writes only data/agent_results/mpm_fast/;
-    deliverable data/agent_results/mpm_fast/physics_clay.py, to be dropped into modules/sim/ by me after 14 lands.
-    Partial: 446 s per metre of groove at 0.5 mm cells (16 mm test); depth changes ~30% with replay speed (unexplained).
+  12 physics clay model: DONE, in modules/sim/physics_clay.py, default of modules/sim/replay.py; 181 s (trial1),
+    371 s (trial2). Shown: https://claude.ai/artifact/NWdYGMtpGRLgDCx7DMNNEf. Wrong still: end mounds, width, ridges.
   1 tracker seeding: finished and in the repo (findings.txt).
   10 code clean-up: DONE and committed (0f9095f), see findings 2027-01-01.
   15 QUEUED (owner): code clean-up round 2 with several agents once 12-14 are committed; brief in docs/todo.txt.
@@ -76,13 +74,14 @@ CODE STATE (branch pose-pipeline; see `git log`: the work below was committed on
   fpose conda env. setup.sh does not install them yet.
 
 NEXT STEPS
-  1. Agent 12 (fast physics) reports: check it, drop its class into modules/sim/physics_clay.py, show, commit.
+  1. Physics clay: end mounds (chip / fracture rule), groove width against the real core; drop Newton from
+     third_party/setup_sim.sh (unused now) and retest the script.
   2. Render-vs-video as a term in the estimator (owner required it; only the measure exists). First make the
      plate width one number per tool: carved.py / evaluate.py use 4.2-5.1 mm (pixel spread), the sim 2.75-2.80 mm
      (core of the marks). The wide one causes most of the remaining false-contact rim.
   3. Trial2 right-hand lines end 3-7 mm short at the bottom: pushed clay or a pose bias? (test the surface tilt)
   4. Trial2 held-out frames over 10 mm (6 -> 8) and lower held-out coverage: find the cause.
-  5. Code clean-up round 2 (todo item 15) once 12 is committed; smoother.py is 454 lines, the carving chain
+  5. Code clean-up round 2 (todo item 15, owner asked for it; 12-14 are now committed, so it can start); smoother.py is 454 lines, the carving chain
      can move to its own file.
   6. Trial3 benchmark against motion capture: needs a model of the mount and masks (SAM 3 text prompt); the old
      SAM scratch (checkpoints, frames) is at /home/siqizhou/second_ssd/envs/old_scratch/agent_sam.
@@ -93,7 +92,7 @@ HOW TO RUN
   $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial2/Recording_2.db3 --calibration-from data/trial1/Recording_1.db3
   Replay: source third_party/env_sim.sh;
   $SIM_PYTHON modules/sim/replay.py data/trial1/Recording_1.db3 --clay heightfield -> data/trial1/pose/replay_heightfield.mp4
-  (without --clay: physics, hours with the prototype)
+  (without --clay: physics, 5-9 min per recording, cached) -> pose/replay_physics.mp4
   Stages are cached in <recording folder>/pose/cache/; --force recomputes. If the GPU disappears, the owner's
   `nvidiareloadnvm` alias brings it back (needs their password).
 

@@ -207,3 +207,11 @@ From the gaps work (2027-01-01 evening)
 [] false carving frames after a lift inside a gap (2-3 frames)
 [] detector: trial2 lines split in two (6/7, 12/13, 15/16), line 19 top 7 mm short
 [] sim: groove tint/shading darker and wider than the real scratches; delete old replay.mp4 / sim_replay.mp4 in data/
+   12 finished and committed 2027-01-01 22:15 (findings.txt). Item 15 (clean-up round 2) is no longer blocked.
+
+From the fast physics clay (2027-01-01 evening)
+[] end mound at every line end: a chip / fracture rule, or a crumbling material
+[] groove ~3.0 mm wide against a real dark core nearer 2 mm: settle the plate width (calipers)
+[] ridges not converged and depend on unmeasured friction / yield stress
+[] interpolate the plate orientation within a frame step
+[] setup_sim.sh: drop Newton (unused), retest; figures need an env with matplotlib (only the old scratch has one)

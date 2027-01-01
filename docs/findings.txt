@@ -687,3 +687,30 @@ what it means. Open tasks are in todo.txt.
           the simulated replay rerun by me on the new trajectory (both trials ran, 2 and 3 min; no stray grooves
           in the final frames).
   Committed together with the simulated replay (modules/sim/), which reads the all-frames trajectory.
+
+2027-01-01 (evening, second session)  Physics clay model is fast and is the default in the repo (agent 12)
+  Asked (owner): physics is the default clay model; make it fast enough.
+  Checked: I put the class into modules/sim/physics_clay.py and ran modules/sim/replay.py (no --clay) on both
+          trials with the current all-frames trajectory: physics 181 s (trial1), 371 s (trial2); whole command
+          4 min 49 s and 8 min 59 s. I looked at the final frames and the agent's close-ups and sections.
+  Shown:  page "Physics clay model: fast enough to be the default" (https://claude.ai/artifact/NWdYGMtpGRLgDCx7DMNNEf).
+  Found:  - Explicit material point method (MLS-MPM) in Warp, a window of clay that travels with the tool,
+            0.5 mm cells: 98 s per metre of carving with the GPU alone (prototype: ~100 min per metre). Newton
+            is no longer used.
+          - Why the prototype was not trustworthy: the 1 mm plate is 2 cells thick and clay leaked through it
+            (groove 0.62 mm for a 1.09 mm cut); a put-back rule did the carving and plastered clay on the plate.
+            Fix: grid nodes within half a cell of the plate move with it. Depth now 1.08-1.10 mm; dependence on
+            replay speed 0.08 mm over 0.03-1 m/s (was ~30%).
+          - Converged: depth within 0.01 mm and width within 0.08 mm of the finest run (0.25 mm cells, slow
+            replay, half step). Not converged: the ridges (cross-section 3x the fine grid; 0.29-0.67 mm with
+            friction, yield stress, stiffness, all textbook values, none measured). Table: docs/physics_clay_convergence.txt.
+          - The model cannot tear. Clay scooped ahead of the plate is removed when it leaves the window or rises
+            3 mm (argument: real chips break off and fall from the vertical board). Not physics; stated in the file.
+          - Wrong against the real canvas: a mound up to 3 mm at the end of every line (real marks have none);
+            grooves ~3.0 mm wide against a real dark core nearer 2 mm; smooth rims where the real marks have
+            torn burrs. Coverage and extents equal the heightfield carve within 0.5 mm (same path).
+          - The depth camera shows a 12 mm wide bump of +1.2-1.4 mm at the marks: it cannot check the cross-section.
+  Means:  physics is the default of modules/sim/replay.py and takes minutes; --clay heightfield stays the preview.
+  Open:   end mounds (needs a chip / fracture rule); plate width (calipers would settle it); ridges need a measured
+          groove profile or force; orientation held constant within a frame step; setup_sim.sh still installs
+          Newton (unused now; not removed because the script was tested as it is).
