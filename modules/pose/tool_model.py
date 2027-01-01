@@ -25,7 +25,14 @@ import numpy as np
 from . import geometry as geo
 from .marker_cube import MarkerCube
 
-WHITE, BLACK, STEEL, RED = (235, 235, 235), (25, 25, 25), (150, 150, 155), (200, 40, 35)
+WHITE, BLACK, STEEL, RED = (235, 235, 235), (25, 25, 25), (150, 150, 155), (200, 40, 35)   # mesh colours, RGB
+
+# Round numbers chosen by hand; no test behind them was recorded.
+TIP_TRIALS = 4000                # RANSAC trials of the tip calibration (each needs 3 contact frames out of all frames)
+TIP_DISTANCE_M = (0.03, 0.40)    # the tip is this far from the cube centre: a hand tool, not a metre long
+HANDLE_FRAMES = 120              # frames the handle is measured in (more only costs time)
+HANDLE_RADIUS_M = 0.0055         # radius of the red handle
+SILHOUETTE_GROW_PX = 3           # the tool's mask is grown by this much, so that it covers the whole tool
 
 
 @dataclass
@@ -61,23 +68,23 @@ class ToolModel:
 
 # ---------------------------------------------------------------- tip ---------
 
-def _contact_tip(T_canvas_tool: np.ndarray, band_m: float, trials: int, seed: int):
+def _contact_tip(T_canvas_tool: np.ndarray, band_m: float, seed: int):
     """Point p (tool frame) with canvas height ~0 in as many frames as possible.
 
     Height of p in frame i is a_i @ p + b_i, with a_i the canvas normal seen from
     the tool and b_i the height of the tool origin. Found by RANSAC: solve for p from 3 random
-    frames, keep the p most frames agree with (within `band_m`), then least squares on those.
-    Returns (p, which frames agree, height of p in every frame)."""
+    frames (`seed` fixes which), keep the p most frames agree with (within `band_m`), then least
+    squares on those. Returns (p, which frames agree, height of p in every frame)."""
     a, b = T_canvas_tool[:, 2, :3], T_canvas_tool[:, 2, 3]
     rng = np.random.default_rng(seed)
     best_count, inliers = -1, None
-    for _ in range(trials):
+    for _ in range(TIP_TRIALS):
         pick = rng.choice(len(a), 3, replace=False)
         try:
             p = np.linalg.solve(a[pick], -b[pick])
         except np.linalg.LinAlgError:
             continue
-        if not 0.03 < np.linalg.norm(p) < 0.40:      # a hand tool, not a metre long
+        if not TIP_DISTANCE_M[0] < np.linalg.norm(p) < TIP_DISTANCE_M[1]:
             continue
         agree = np.abs(a @ p + b) < band_m
         if agree.sum() > best_count:
@@ -90,13 +97,14 @@ def _contact_tip(T_canvas_tool: np.ndarray, band_m: float, trials: int, seed: in
     return p, inliers, a @ p + b
 
 
-def calibrate_tip(T_canvas_tool: np.ndarray, band_m: float = 0.002, trials: int = 4000) -> TipCalibration:
-    """The tip in the tool frame, from (N, 4, 4) tool poses in the canvas frame (no NaN).
+def calibrate_tip(T_canvas_tool: np.ndarray, band_m: float) -> TipCalibration:
+    """The tip in the tool frame, from (N, 4, 4) tool poses in the canvas frame (no NaN). A frame is a
+    contact frame if it puts the tip within `band_m` (metres) of the surface.
     Fitted a second time on each half of the recording to show how repeatable it is."""
-    tip, inliers, heights = _contact_tip(T_canvas_tool, band_m, trials, seed=0)
+    tip, inliers, heights = _contact_tip(T_canvas_tool, band_m, seed=0)
     half = len(T_canvas_tool) // 2
-    first = _contact_tip(T_canvas_tool[:half], band_m, trials, seed=1)[0]
-    second = _contact_tip(T_canvas_tool[half:], band_m, trials, seed=2)[0]
+    first = _contact_tip(T_canvas_tool[:half], band_m, seed=1)[0]
+    second = _contact_tip(T_canvas_tool[half:], band_m, seed=2)[0]
     return TipCalibration(
         tip=tip, contact_frames=int(inliers.sum()), frames=len(T_canvas_tool),
         residual_rms_m=float(np.sqrt(np.mean(heights[inliers] ** 2))),
@@ -106,14 +114,17 @@ def calibrate_tip(T_canvas_tool: np.ndarray, band_m: float = 0.002, trials: int 
 # ------------------------------------------------------------- handle ---------
 
 def red_mask(rgb: np.ndarray) -> np.ndarray:
-    """(H, W) mask, 1 on strongly red pixels (the handle); specks are removed."""
+    """(H, W) mask, 1 on strongly red pixels (the handle); specks are removed. Red = hue within 8 of 0
+    (OpenCV's hue runs 0-180), saturation above 130 and brightness above 90 out of 255."""
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     red = ((hsv[..., 0] < 8) | (hsv[..., 0] > 172)) & (hsv[..., 1] > 130) & (hsv[..., 2] > 90)
     return cv2.morphologyEx(red.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
 
 
-def _handle_line(frame, T_tool_cam):
-    """Line through the red handle in one frame, in the tool frame, or None."""
+def _handle_line(frame, T_tool_cam: np.ndarray):
+    """The red handle in one frame (`rgbd.RgbdFrame`), in the tool frame: (centre, direction, points),
+    or None if it is not seen. The handle is the most elongated red patch near the cube: at least 250
+    pixels, 150 of them with depth, and 4 times longer than wide."""
     count, labels, stats, _ = cv2.connectedComponentsWithStats(red_mask(frame.rgb))
     best = None
     for label in range(1, count):
@@ -135,11 +146,11 @@ def _handle_line(frame, T_tool_cam):
     return best[1:] if best else None
 
 
-def measure_handle(recording, T_cam_tool: dict[int, np.ndarray], max_frames: int = 120) -> Handle | None:
-    """The handle as a segment in the tool frame, from up to `max_frames` frames, or None
-    if it is seen too rarely. `T_cam_tool`: frame index -> trusted tool pose (use multi-face frames)."""
+def measure_handle(recording, T_cam_tool: dict[int, np.ndarray]) -> Handle | None:
+    """The handle as a segment in the tool frame, or None if it is seen in fewer than 10 frames.
+    `T_cam_tool`: frame index -> trusted tool pose (use multi-face frames)."""
     indices = sorted(T_cam_tool)
-    indices = indices[:: max(1, len(indices) // max_frames)]
+    indices = indices[:: max(1, len(indices) // HANDLE_FRAMES)]
     directions, anchors, extents = [], [], []
     for index in indices:
         line = _handle_line(recording.frame(index), geo.invert_pose(T_cam_tool[index]))
@@ -158,7 +169,7 @@ def measure_handle(recording, T_cam_tool: dict[int, np.ndarray], max_frames: int
     extents = np.array(extents)
     # Fingers hide part of the handle, so take the widest extent seen (robustly).
     start, end = np.percentile(extents[:, 0], 10), np.percentile(extents[:, 1], 90)
-    return Handle(anchor + start * axis, anchor + end * axis, radius_m=0.0055)
+    return Handle(anchor + start * axis, anchor + end * axis, HANDLE_RADIUS_M)
 
 
 # --------------------------------------------------------------- mesh ---------
@@ -237,8 +248,9 @@ def _add_cube(mesh: _MeshBuilder, cube: MarkerCube, dictionary: str):
                                on_face(x0 + step, y1, lift), on_face(x0, y1, lift)], BLACK)
 
 
-def build_mesh(tool: ToolModel, dictionary: str, parts: str = "tool") -> _MeshBuilder:
-    """`parts`: "cube" for the marker cube alone, "tool" to add shaft, handle and needle."""
+def build_mesh(tool: ToolModel, dictionary: str, parts: str) -> _MeshBuilder:
+    """The mesh of the tool, in the tool frame, metres. `dictionary`: the marker family printed on the cube.
+    `parts`: "cube" for the marker cube alone, "tool" to add shaft, handle and needle."""
     mesh = _MeshBuilder()
     _add_cube(mesh, tool.cube, dictionary)
     if parts == "tool":
@@ -253,10 +265,11 @@ def build_mesh(tool: ToolModel, dictionary: str, parts: str = "tool") -> _MeshBu
     return mesh
 
 
-def silhouette(mesh: _MeshBuilder, T_cam_tool: np.ndarray, K: np.ndarray, shape, grow_px: int = 3) -> np.ndarray:
-    """Image mask of the mesh at a pose (used as FoundationPose's first-frame mask)."""
+def silhouette(mesh: _MeshBuilder, T_cam_tool: np.ndarray, K: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
+    """(H, W) image mask (255 on the tool) of the mesh at a pose, for an image of `shape` (H, W).
+    FoundationPose needs it to register."""
     mask = np.zeros(shape, np.uint8)
     pixels = geo.project(mesh.triangles(), K, T_cam_tool)
     for triangle in np.round(pixels).astype(np.int32):
         cv2.fillConvexPoly(mask, triangle, 255)
-    return cv2.dilate(mask, np.ones((2 * grow_px + 1,) * 2, np.uint8))
+    return cv2.dilate(mask, np.ones((2 * SILHOUETTE_GROW_PX + 1,) * 2, np.uint8))

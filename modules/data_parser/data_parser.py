@@ -10,9 +10,11 @@ Needs only the standard library and numpy (no ROS, no pyrealsense2).
 
     bag = RealSenseBag("data/trial1/Recording_1.db3")
     print(bag.summary())
-    for color, depth in bag.pairs():
-        rgb = color.image                       # (H, W, 3) uint8
-        metres = depth.image * bag.depth_scale  # (H, W) float
+    for color_index, depth_index in bag.pair_indices():
+        rgb = bag.frame("color", color_index).image                        # (H, W, 3) uint8
+        metres = bag.frame("depth", depth_index).image * bag.depth_scale   # (H, W) float
+
+The same summary from the command line:  python modules/data_parser/data_parser.py <recording.db3>
 """
 
 from __future__ import annotations
@@ -27,27 +29,18 @@ import numpy as np
 
 STREAMS = ("color", "depth")
 _CDR_HEADER = 4  # bytes before the message content; numbers are aligned relative to the byte after it
-_DTYPES = {  # ROS image encoding -> (dtype, channels)
-    "rgb8": ("u1", 3),
-    "bgr8": ("u1", 3),
-    "rgba8": ("u1", 4),
-    "bgra8": ("u1", 4),
-    "mono8": ("u1", 1),
-    "mono16": ("u2", 1),
-    "16UC1": ("u2", 1),
-}
+# ROS image encoding -> (numpy number type, channels). The two the camera writes: colour and depth.
+_DTYPES = {"rgb8": ("u1", 3), "mono16": ("u2", 1)}
 
 
 @dataclass
 class Frame:
     """One image of one stream, with what the camera recorded about it."""
-    stream: str
-    index: int  # position in the recording (0-based)
-    frame_number: int  # camera frame counter; gaps mean dropped frames
-    timestamp_ms: float  # camera timestamp, ms since the Unix epoch
-    bag_time_s: float  # time since the start of the recording
-    image: np.ndarray  # read-only; copy() before modifying
-    metadata: dict[str, str]
+    frame_number: int            # camera frame counter; gaps mean dropped frames
+    timestamp_ms: float          # camera timestamp, ms since the Unix epoch
+    image: np.ndarray            # color (H, W, 3) uint8 RGB; depth (H, W) uint16, in units of `depth_scale`
+    #                              metres, 0 = no reading. Read-only: copy() before modifying
+    metadata: dict[str, str]     # everything else the camera wrote for this frame, e.g. "Actual Exposure"
 
 
 def _read_string(buf: bytes, offset: int) -> tuple[str, int]:
@@ -88,14 +81,14 @@ def _decode_image(buf: bytes) -> np.ndarray:
 class RealSenseBag:
     """One recording, opened read-only. Streams are "color" and "depth"."""
 
-    def __init__(self, path: str, device: int = 0, sensor: int = 0):
-        """Open the .db3 file at `path`; `device` and `sensor` pick the camera if there are several."""
+    def __init__(self, path: str):
+        """Open the .db3 file at `path`."""
         self.path = str(path)
         self._db = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True)
-        self._topics = dict(self._db.execute("SELECT name, id FROM topics"))
-        self._device = f"/device_{device}"
-        self._sensor = f"{self._device}/sensor_{sensor}"
-        self._index_cache: dict[str, list] = {}
+        self._topics = dict(self._db.execute("SELECT name, id FROM topics"))    # topic name -> its id in the file
+        self._device = "/device_0"                       # a recording holds one camera...
+        self._sensor = f"{self._device}/sensor_0"        # ...with one sensor, which gives both streams
+        self._index_cache: dict[str, list] = {}          # per stream, filled by `_index`
 
     def close(self) -> None:
         """Close the file."""
@@ -113,10 +106,8 @@ class RealSenseBag:
 
     def _string(self, topic: str) -> str:
         """The text of the first message on a topic."""
-        row = self._db.execute(
-            "SELECT data FROM messages WHERE topic_id = ? LIMIT 1",
-            (self._topics[topic],),
-        ).fetchone()
+        query = "SELECT data FROM messages WHERE topic_id = ? LIMIT 1"
+        row = self._db.execute(query, (self._topics[topic],)).fetchone()
         if row is None:
             raise KeyError(f"no message on {topic}")
         return _read_string(row[0], _CDR_HEADER)[0]
@@ -136,11 +127,8 @@ class RealSenseBag:
     def options(self) -> dict[str, float]:
         """Sensor options at record time, e.g. options['Depth_Units']."""
         prefix = f"{self._sensor}/option/"
-        return {
-            name[len(prefix) : -len("/value")]: float(self._string(name))
-            for name in self._topics
-            if name.startswith(prefix) and name.endswith("/value")
-        }
+        return {name[len(prefix) : -len("/value")]: float(self._string(name))
+                for name in self._topics if name.startswith(prefix) and name.endswith("/value")}
 
     @property
     def depth_scale(self) -> float:
@@ -148,22 +136,15 @@ class RealSenseBag:
         return self.options["Depth_Units"]
 
     def stream_info(self, stream: str) -> dict:
-        """Resolution, fps, encoding, intrinsics (fx, fy, ppx, ppy) and distortion."""
+        """Resolution, fps (frames per second), encoding, intrinsics (focal lengths fx, fy and image centre
+        ppx, ppy, in pixels) and lens distortion (`model` and its `coeffs`)."""
         base = self._stream_topic(stream)
         info = _key_values(self._string(f"{base}/info"))
         cam = _key_values(self._string(f"{base}/camera_info"))
-        return {
-            "encoding": info["encoding"],
-            "fps": int(info["fps"]),
-            "width": int(cam["width"]),
-            "height": int(cam["height"]),
-            "fx": float(cam["fx"]),
-            "fy": float(cam["fy"]),
-            "ppx": float(cam["ppx"]),
-            "ppy": float(cam["ppy"]),
-            "model": cam["model"],
-            "coeffs": [float(v) for v in cam["coeffs"].split(",")],
-        }
+        return {"encoding": info["encoding"], "fps": int(info["fps"]),
+                "width": int(cam["width"]), "height": int(cam["height"]),
+                "fx": float(cam["fx"]), "fy": float(cam["fy"]), "ppx": float(cam["ppx"]), "ppy": float(cam["ppy"]),
+                "model": cam["model"], "coeffs": [float(v) for v in cam["coeffs"].split(",")]}
 
     def camera_matrix(self, stream: str) -> np.ndarray:
         """The stream's 3x3 intrinsic matrix K (focal lengths and image centre, in pixels)."""
@@ -182,27 +163,17 @@ class RealSenseBag:
     # ---- frames -------------------------------------------------------------
 
     def _index(self, stream: str) -> list:
-        """Per frame: (image row id, bag timestamp ns, metadata dict)."""
+        """Per frame, in time order: (row of its image in the file, time it was written in ns, its metadata)."""
         if stream not in self._index_cache:
             base = f"{self._stream_topic(stream)}/image"
             query = "SELECT {} FROM messages WHERE topic_id = ? ORDER BY timestamp, id"
-            images = self._db.execute(
-                query.format("id, timestamp"), (self._topics[f"{base}/data"],)
-            ).fetchall()
-            metas = self._db.execute(
-                query.format("data"), (self._topics[f"{base}/metadata"],)
-            ).fetchall()
+            images = self._db.execute(query.format("id, timestamp"), (self._topics[f"{base}/data"],)).fetchall()
+            metas = self._db.execute(query.format("data"), (self._topics[f"{base}/metadata"],)).fetchall()
             if len(images) != len(metas):
                 raise ValueError(f"{stream}: {len(images)} images, {len(metas)} metadata")
-            self._index_cache[stream] = [
-                (row_id, ts, _key_values(_read_string(meta, _CDR_HEADER)[0]))
-                for (row_id, ts), (meta,) in zip(images, metas)
-            ]
+            self._index_cache[stream] = [(row_id, ts, _key_values(_read_string(meta, _CDR_HEADER)[0]))
+                                         for (row_id, ts), (meta,) in zip(images, metas)]
         return self._index_cache[stream]
-
-    def count(self, stream: str) -> int:
-        """Number of frames in a stream."""
-        return len(self._index(stream))
 
     def frame_numbers(self, stream: str) -> np.ndarray:
         """The camera's frame counter for every frame; gaps mean dropped frames."""
@@ -213,26 +184,15 @@ class RealSenseBag:
         return np.array([float(m["timestamp"]) for _, _, m in self._index(stream)])
 
     def frame(self, stream: str, index: int) -> Frame:
-        """The frame at `index` of a stream (negative indices count from the end)."""
-        row_id, bag_ns, meta = self._index(stream)[index]
-        (blob,) = self._db.execute(
-            "SELECT data FROM messages WHERE id = ?", (row_id,)
-        ).fetchone()
-        return Frame(
-            stream=stream,
-            index=index % self.count(stream),
-            frame_number=int(meta["Frame number"]),
-            timestamp_ms=float(meta["timestamp"]),
-            bag_time_s=bag_ns * 1e-9,
-            image=_decode_image(blob),
-            metadata=meta,
-        )
+        """The frame at `index` (0-based, in time order) of a stream."""
+        row_id, _, meta = self._index(stream)[index]
+        (blob,) = self._db.execute("SELECT data FROM messages WHERE id = ?", (row_id,)).fetchone()
+        return Frame(int(meta["Frame number"]), float(meta["timestamp"]), _decode_image(blob), meta)
 
-    def frames(self, stream: str, start: int = 0, stop: int | None = None,
-               step: int = 1) -> Iterator[Frame]:
-        """Frames of a stream one after another, like `range(start, stop, step)`."""
-        for i in range(*slice(start, stop, step).indices(self.count(stream))):
-            yield self.frame(stream, i)
+    def frames(self, stream: str) -> Iterator[Frame]:
+        """All frames of a stream, one after another."""
+        for index in range(len(self._index(stream))):
+            yield self.frame(stream, index)
 
     def pair_indices(self) -> list[tuple[int, int]]:
         """(color index, depth index) of frames captured together: the depth frame
@@ -248,30 +208,19 @@ class RealSenseBag:
         tolerance = 500.0 / self.stream_info("depth")["fps"]
         return [(i, int(j)) for i, j in enumerate(nearest) if abs(color[i] - depth[j]) < tolerance]
 
-    def pairs(self) -> Iterator[tuple[Frame, Frame]]:
-        """Color and depth frames captured together, matched by timestamp."""
-        for ci, di in self.pair_indices():
-            yield self.frame("color", ci), self.frame("depth", di)
-
     # ---- overview -----------------------------------------------------------
 
     def summary(self) -> str:
         """A few lines of text about the recording: device, streams, dropped frames."""
         dev = self.device_info
-        lines = [
-            f"{self.path}",
-            f"device: {dev.get('Name')}  serial {dev.get('Serial Number')}  "
-            f"firmware {dev.get('Firmware Version')}",
-        ]
+        lines = [f"{self.path}", f"device: {dev.get('Name')}  serial {dev.get('Serial Number')}  "
+                                 f"firmware {dev.get('Firmware Version')}"]
         for stream in STREAMS:
-            info, numbers = self.stream_info(stream), self.frame_numbers(stream)
-            ts = self.timestamps_ms(stream)
+            info, numbers, ts = self.stream_info(stream), self.frame_numbers(stream), self.timestamps_ms(stream)
             expected = int(numbers[-1] - numbers[0] + 1)
-            lines.append(
-                f"{stream}: {info['width']}x{info['height']} {info['encoding']} "
-                f"@ {info['fps']} fps, {len(numbers)} frames over "
-                f"{(ts[-1] - ts[0]) / 1e3:.2f} s, {expected - len(numbers)} dropped"
-            )
+            lines.append(f"{stream}: {info['width']}x{info['height']} {info['encoding']} @ {info['fps']} fps, "
+                         f"{len(numbers)} frames over {(ts[-1] - ts[0]) / 1e3:.2f} s, "
+                         f"{expected - len(numbers)} dropped")
         lines.append(f"paired color+depth frames: {len(self.pair_indices())}")
         lines.append(f"depth scale: {self.depth_scale} m/unit")
         return "\n".join(lines)

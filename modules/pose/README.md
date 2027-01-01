@@ -1,0 +1,82 @@
+# pose: where the tool tip is, in every frame
+
+Takes one recording (`.db3`) and writes the tool-tip trajectory in the canvas frame, the strokes, and one
+HTML page. Canvas frame: origin at the bottom-left board marker on the clay surface, x right, y up, z out
+of the clay; metres, seconds. A pose `T_a_b` takes a point from frame b to frame a.
+
+## Run
+
+    source third_party/env.sh
+    $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial1/Recording_1.db3
+    $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial2/Recording_2.db3 --calibration-from data/trial1/Recording_1.db3
+
+Results go next to the recording (see Outputs below). Each stage keeps its result in `pose/cache/`: delete
+a file there to redo that stage, or pass `--force` to redo all. `--skip-foundation-pose` needs no GPU.
+`--calibration-from` reuses the cube and tip calibration of another recording of the same tool.
+
+Check a trajectory against the marks on the clay (needs the stage caches):
+
+    $FP_PYTHON modules/pose/evaluate.py data/trial1/Recording_1.db3 data/trial2/Recording_2.db3
+
+## Files, in pipeline order
+
+| File | What it does |
+| --- | --- |
+| `run_pose_pipeline.py` | Start here: runs the stages in order, one function per stage |
+| `config.py` | The settings a new recording might need changed (marker numbers, contact band) |
+| `rgbd.py` | Before stage 1: colour and depth frames on one pixel grid, with their times |
+| `markers.py` | Stage 1: the printed markers (ArUco) in a frame, measured in 3D with depth |
+| `canvas.py` | Stage 2: the clay surface and the canvas frame |
+| `marker_cube.py` | Stage 3: the marker cube on the tool: its calibration, and the tool pose it gives per frame |
+| `tool_model.py` | Stage 4: where the tip and the handle are on the tool; the mesh FoundationPose tracks |
+| `foundation_pose.py` | Stage 5: a second tool pose per frame, from the FoundationPose network (GPU) |
+| `../strokes/` | Stage 6: the strokes, from the marks appearing on the canvas |
+| `trajectory.py` | Stage 7: the tip in the canvas frame per estimator; the camera's timeline with dropped frames |
+| `smoother.py` | Stage 7: one trajectory from all estimators, smooth motion and the marks |
+| `smoother_carving.py` | The smoother's carving step, no GTSAM: how well each frame's tip fits "carving mark m", and the chain over time (hidden Markov model) that gives a carving probability per frame |
+| `smoother_graph.py` | The GTSAM side: the unknowns, the hand-written factors, the graphs of the pose step and the carving step, the solver, tip covariance |
+| `report.py` | Stage 8: the pose part of the HTML page (`../data_parser/visualize.py` writes the page) |
+| `evaluate.py` | The fixed check of the smoothed trajectory against the marks |
+
+Shared helpers: `geometry.py` (points, poses, planes, camera projection) and `cache.py` (stage results on disk).
+
+## Outputs
+
+Next to the recording:
+
+```
+<recording>.html                  the one page: recording overview + pose results
+pose/trajectory_<estimator>.npz   tip position and orientation (`T_canvas_tip`, `tip_quat_xyzw`) and
+                                  tool pose in the canvas frame, per frame,
+                                  with `stroke` = which stroke is being drawn (0 = none) and
+                                  `mark_distance_mm` = how far the tip is from that stroke's marks
+pose/trajectory_smoothed.npz      the one to use: every estimator, smooth motion and the canvas combined
+                                  (pose/smoother.py). Per frame: `T_canvas_tip`, `tip_m`, `tip_quat_xyzw`,
+                                  `contact_probability`, `tip_sigma_m` and `tip_cov` (uncertainty),
+                                  `T_canvas_tool`; NaN before the first and after the last pose measurement.
+                                  Once: `tip_in_tool_m`, `surface_tilt` (the clay is not exactly z = 0)
+pose/trajectory_smoothed_all.npz  the same fields for every frame the camera took, also the ones the recorder
+                                  dropped (`observed` False: no image and no pose measurement, estimated
+                                  from the motion and the canvas, with a larger `tip_sigma_m`).
+                                  `frame_index` = row in the per-frame files, -1 for a dropped frame.
+                                  Use this one to drive a simulation: the tool also carved in dropped frames
+pose/strokes.npz                  per stroke: time span, position, cut depth, estimator agreement;
+                                  plus front-view maps of the canvas: image before and after,
+                                  which stroke each mark belongs to, height above the marker plane
+
+pose/cache/                       per-stage results (pose/cache.py); delete a file to redo that stage,
+                                  or use --force to redo all of them
+```
+
+`../strokes/dataset.py` reads the trajectory and stroke files back as one learning sample per stroke.
+
+Everything saved is in the canvas frame, in the units the field name says:
+
+```
+origin   the bottom-left board marker, dropped onto the clay surface
+x, y     to the right and up the canvas;  z  out of the clay (z < 0 is cut in)
+maps     (canvas_*_rgb, height_*_mm, stroke_map) are indexed [y, x] from that origin, so
+         row 0 is the bottom edge; one cell is `map_mm_per_px` (about 1 mm).
+         Their values are heights above the marker plane, which lies
+         `base_below_surface_mm` under the origin.
+```

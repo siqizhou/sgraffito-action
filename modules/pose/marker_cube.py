@@ -27,6 +27,11 @@ from .markers import MarkerObservation
 
 _NO_DISTORTION = np.zeros(5)     # the frames are already free of lens distortion (rgbd.py)
 
+# Settings of `calibrate_cube`: round numbers chosen by hand; no test behind them was recorded.
+MIN_FACE_FRAMES = 10             # a face is calibrated only if seen together with the reference face this often
+SIZE_SEARCH_FRAMES = 150         # multi-face frames used to find the cube size (more only costs time)
+SIZE_SEARCH_STEP_M = 0.0002      # cube sizes are tried 0.2 mm apart, within 20% of the first guess from depth
+
 
 def _square(side: float) -> np.ndarray:
     """Marker corners in the marker's own frame, in detection order."""
@@ -81,19 +86,15 @@ class MarkerCube:
         return geo.transform(self.T_cube_face[marker_id], _square(self.marker_side_m))
 
     def pose(self, observations: list[MarkerObservation], K: np.ndarray,
-             previous: np.ndarray | None = None) -> tuple[np.ndarray, int] | None:
-        """Cube pose (cube frame -> camera) from the visible faces, and how many
-        faces were used. `previous` settles the ambiguity of a single face."""
+             previous: np.ndarray | None) -> tuple[np.ndarray, int] | None:
+        """Cube pose (cube frame -> camera) from the markers of one frame, and how many faces were
+        used; None if no face is visible. `previous` (the last frame's pose, or None) settles the
+        ambiguity of a single face."""
         faces = [o for o in observations if o.marker_id in self.T_cube_face]
         if not faces:
             return None
-        if len(faces) == 1:
-            pose = self._single_face_pose(faces[0], K, previous)
-        else:
-            pose = self._multi_face_pose(faces, K)
-        if pose is None:
-            return None
-        return self._snap_to_depth(pose, faces), len(faces)
+        pose = self._single_face_pose(faces[0], K, previous) if len(faces) == 1 else self._multi_face_pose(faces, K)
+        return None if pose is None else (self._snap_to_depth(pose, faces), len(faces))
 
     def poses(self, observations_per_frame: list[list[MarkerObservation]],
               K: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -117,8 +118,8 @@ class MarkerCube:
         def disagreement(pose):
             """How badly a candidate pose fits what else is known (smaller is better)."""
             normal = (pose @ self.T_cube_face[face.marker_id])[:3, 2]
-            cost = 1 - normal @ face.normal                      # vs the depth plane
-            if previous is not None:                             # vs the last frame
+            cost = 1 - normal @ face.normal                      # vs the depth plane: 0 (same) to 2 (opposite)
+            if previous is not None:                             # vs the last frame: 1 per quarter turn
                 cost += geo.rotation_angle_deg(pose[:3, :3].T @ previous[:3, :3]) / 90
             return cost
 
@@ -178,7 +179,7 @@ def calibrate_cube(observations_per_frame: list[list[MarkerObservation]], K: np.
 
     # 3. Snap each face to the ideal cube: a 90-degree rotation, centred on its face.
     measured = {i: _mean_rotation(np.array([p[:3, :3] for p in poses]))
-                for i, poses in relative.items() if len(poses) >= 10}
+                for i, poses in relative.items() if len(poses) >= MIN_FACE_FRAMES}
     snapped = {i: min(_cube_rotations(), key=lambda r: geo.rotation_angle_deg(r.T @ rot))
                for i, rot in measured.items()}
 
@@ -197,11 +198,11 @@ def calibrate_cube(observations_per_frame: list[list[MarkerObservation]], K: np.
                    for frame in tool_obs for a in frame for b in frame
                    if a.marker_id < b.marker_id and {a.marker_id, b.marker_id} <= set(snapped) | {reference}]
     if not centre_gaps:
-        return cube_with_side(side * 1.4)   # one face only: size is not observable
+        return cube_with_side(side * 1.4)   # one face only: the size cannot be measured (1.4: a guess)
     first_guess = float(np.median(centre_gaps) * np.sqrt(2))
 
     multi = [f for f in tool_obs if sum(o.marker_id in snapped or o.marker_id == reference for o in f) >= 2]
-    multi = multi[:: max(1, len(multi) // 150)]
+    multi = multi[:: max(1, len(multi) // SIZE_SEARCH_FRAMES)]
 
     def reprojection_px(cube_side: float) -> float:
         """Typical distance (pixels) between the detected corners and those of a cube this size."""
@@ -217,7 +218,7 @@ def calibrate_cube(observations_per_frame: list[list[MarkerObservation]], K: np.
             errors.append(np.sqrt(np.mean(np.sum((geo.project(model, K, pose) - detected) ** 2, 1))))
         return float(np.median(errors))
 
-    candidates = np.arange(0.8 * first_guess, 1.2 * first_guess, 0.0002)
+    candidates = np.arange(0.8 * first_guess, 1.2 * first_guess, SIZE_SEARCH_STEP_M)
     errors = [reprojection_px(c) for c in candidates]
     cube = cube_with_side(float(candidates[int(np.argmin(errors))]))
     cube.reprojection_px = min(errors)

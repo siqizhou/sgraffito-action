@@ -24,6 +24,9 @@ from .config import CanvasConfig
 from .markers import MarkerDetector
 from .rgbd import RgbdRecording, over_frames
 
+MIN_SIGHTINGS = 5                # a board marker must be found in this many of the sampled frames (chosen by hand)
+MAX_DEPTH_M = 3.0                # readings beyond are not the board (it lies 0.41-0.81 m away in trials 1-2)
+FIRST_PLANE_INLIER_M = 0.004     # the plane through the markers and the first clay plane accept 4 mm (chosen by hand)
 
 @dataclass
 class Canvas:
@@ -43,11 +46,11 @@ class Canvas:
         """Camera frame -> canvas frame."""
         return geo.invert_pose(self.T_cam_canvas)
 
-    def corners_m(self, margin_m: float = 0.0) -> np.ndarray:
+    def corners_m(self) -> np.ndarray:
         """(4, 3) corners of the marker rectangle on the clay surface, in the canvas frame,
-        from the origin counter-clockwise; `margin_m` makes the rectangle that much larger all round."""
-        low, right, top = 0.0 - margin_m, self.width_m + margin_m, self.height_m + margin_m
-        return np.array([[low, low, 0], [right, low, 0], [right, top, 0], [low, top, 0]], float)
+        from the origin counter-clockwise."""
+        right, top = self.width_m, self.height_m
+        return np.array([[0, 0, 0], [right, 0, 0], [right, top, 0], [0, top, 0]], float)
 
     def outline_px(self, K: np.ndarray) -> np.ndarray:
         """Image outline of the marker rectangle on the clay surface, for drawing."""
@@ -59,19 +62,19 @@ def _unknown_as_zero(depth_m: np.ndarray) -> np.ndarray:
     return np.nan_to_num(depth_m).astype(np.float32)
 
 
-def surface_depth(stack: np.ndarray, K: np.ndarray, normal, offset, band_m: float) -> np.ndarray:
-    """Per-pixel median over time of the readings within `band_m` of a plane (0 = unknown).
-
-    This removes the hand and tool, which pass in front of the canvas."""
+def _surface_depth(stack: np.ndarray, K: np.ndarray, normal: np.ndarray, offset: float,
+                   band_m: float) -> np.ndarray:
+    """(H, W) per-pixel median over time of the readings of a depth stack (N, H, W) that lie within `band_m`
+    of a plane (0 = unknown). This removes the hand and tool, which pass in front of the canvas."""
     near = np.abs(geo.height_above_plane(stack, K, normal, offset)) < band_m
     return _unknown_as_zero(over_frames(np.nanmedian, np.where(near, stack, np.nan)))
 
 
-def _polygon_points(polygon_px, depth_m, K, max_depth_m=3.0) -> np.ndarray:
-    """Camera-frame points of the valid depth pixels inside an image polygon."""
+def _polygon_points(polygon_px: np.ndarray, depth_m: np.ndarray, K: np.ndarray) -> np.ndarray:
+    """Camera-frame points (P, 3) of the depth pixels with a reading inside an image polygon (corners in pixels)."""
     mask = np.zeros(depth_m.shape, np.uint8)
     cv2.fillConvexPoly(mask, np.round(polygon_px).astype(np.int32), 1)
-    vs, us = np.nonzero((mask > 0) & (depth_m > 0) & (depth_m < max_depth_m))
+    vs, us = np.nonzero((mask > 0) & (depth_m > 0) & (depth_m < MAX_DEPTH_M))
     return geo.backproject(np.stack([us, vs], -1), depth_m[vs, us], K)
 
 
@@ -88,7 +91,7 @@ def estimate_canvas(recording: RgbdRecording, detector: MarkerDetector, config: 
         for obs in detector.detect(frame.rgb, frame.depth_m, K):
             if obs.marker_id in seen:
                 seen[obs.marker_id].append(obs.corners_px)
-    missing = [i for i in ids if len(seen[i]) < 5]
+    missing = [i for i in ids if len(seen[i]) < MIN_SIGHTINGS]
     if missing:
         raise RuntimeError(f"canvas markers {missing} were not found; check CanvasConfig")
     corners_px = {i: np.median(seen[i], 0) for i in ids}
@@ -101,7 +104,7 @@ def estimate_canvas(recording: RgbdRecording, detector: MarkerDetector, config: 
     # 2. One plane through all three markers (they are far apart, so its tilt is
     #    well determined), then the metric marker corners on that plane.
     marker_points = np.concatenate([_polygon_points(corners_px[i], background, K) for i in ids])
-    m_normal, m_offset, _ = geo.fit_plane(marker_points, inlier_m=0.004)
+    m_normal, m_offset, _ = geo.fit_plane(marker_points, inlier_m=FIRST_PLANE_INLIER_M)
     corners_m = {i: geo.intersect_rays_with_plane(geo.pixel_rays(corners_px[i], K), m_normal, m_offset)
                  for i in ids}
     centres = {i: corners_m[i].mean(0) for i in ids}
@@ -115,8 +118,9 @@ def estimate_canvas(recording: RgbdRecording, detector: MarkerDetector, config: 
     inner_px = geo.project(inner, K)
     # A first plane from the background gives the band that holds clay; the median of the
     # readings inside that band is the clay without hand and tool, and the final plane is fitted to it.
-    rough_normal, rough_offset, _ = geo.fit_plane(_polygon_points(inner_px, background, K), inlier_m=0.004)
-    surface = surface_depth(stack, K, rough_normal, rough_offset, config.surface_band_m)
+    rough_normal, rough_offset, _ = geo.fit_plane(_polygon_points(inner_px, background, K),
+                                                  inlier_m=FIRST_PLANE_INLIER_M)
+    surface = _surface_depth(stack, K, rough_normal, rough_offset, config.surface_band_m)
     normal, offset, rms = geo.fit_plane(_polygon_points(inner_px, surface, K), inlier_m=config.surface_band_m)
 
     # 4. Axes: z = surface normal, x = origin->x_marker flattened into the surface.
@@ -136,7 +140,7 @@ def estimate_canvas(recording: RgbdRecording, detector: MarkerDetector, config: 
     return Canvas(
         T_cam_canvas=geo.make_pose(np.stack([x_axis, y_axis, normal], 1), origin_s),
         width_m=width, height_m=height, surface_rms_m=rms,
-        marker_step_m=float(normal @ origin + offset) * -1,
+        marker_step_m=-float(normal @ origin + offset),
         marker_sides_m=sides,
         marker_centres_px={i: corners_px[i].mean(0) for i in ids},
         camera_motion_px=jitter,

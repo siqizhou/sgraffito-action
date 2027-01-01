@@ -12,7 +12,7 @@ import base64
 import cv2
 import numpy as np
 
-from data_parser.visualize import NO_DEPTH, RAMP, hex_rgb, ramp_lookup
+from data_parser.visualize import IMAGE_WIDTH, NO_DEPTH, RAMP, hex_rgb, ramp_lookup
 from strokes.dataset import canvas_state
 
 from . import geometry as geo
@@ -21,6 +21,10 @@ from . import geometry as geo
 COLORS = {"markers": (37, 125, 224), "foundation_pose": (244, 114, 48)}
 LABELS = {"markers": "Marker cube", "foundation_pose": "FoundationPose"}
 CANVAS_COLOR = (255, 255, 255)
+# How things are drawn (choices of appearance, no effect on any result).
+TRAIL_FRAMES = 40                # the tip's path is drawn over this many past frames
+HEIGHT_IMAGE_SCALE = 2           # the height map is shown at this many pixels per map cell
+SLICE_MARGIN_MM, SLICE_PX_PER_MM = 10.0, 3     # per-stroke patches: clay shown around the stroke, and their scale
 
 
 def _jpeg(rgb: np.ndarray, quality: int = 72) -> str:
@@ -39,9 +43,9 @@ def _px(points) -> np.ndarray:
     return np.round(points).astype(np.int32)
 
 
-def _draw_frame(frame, canvas, tool, trajectories, estimates, trail: int = 40) -> np.ndarray:
-    """One annotated image: canvas frame, each estimator's cube and tip, and the tip's path over
-    the last `trail` frames. `estimates`: per estimator, (N, 4, 4) tool poses in the camera frame."""
+def _draw_frame(frame, canvas, tool, trajectories, estimates) -> np.ndarray:
+    """One annotated image: canvas frame, each estimator's cube and tip, and the tip's recent path.
+    `estimates`: per estimator, (N, 4, 4) tool poses in the camera frame."""
     image, K, i = frame.rgb.copy(), frame.K, frame.index
     cv2.polylines(image, [_px(canvas.outline_px(K))], True, CANVAS_COLOR, 1, cv2.LINE_AA)
     for label, axis in (("x", [0.06, 0, 0]), ("y", [0, 0.06, 0])):
@@ -55,11 +59,11 @@ def _draw_frame(frame, canvas, tool, trajectories, estimates, trail: int = 40) -
     for name, T_cam_tool in estimates.items():
         color, trajectory = COLORS[name], trajectories[name]
         # Recent tip path, drawn on the image.
-        recent = [j for j in range(max(0, i - trail), i + 1) if trajectory.valid[j]]
+        recent = [j for j in range(max(0, i - TRAIL_FRAMES), i + 1) if trajectory.valid[j]]
         if len(recent) > 1:
             path = geo.project(trajectory.tip_smooth[recent], K, canvas.T_cam_canvas)
             cv2.polylines(image, [_px(path)], False, color, 1, cv2.LINE_AA)
-        if np.isnan(T_cam_tool[i, 0, 0]):
+        if np.isnan(T_cam_tool[i, 0, 0]):                      # this estimator has no pose in this frame
             continue
         cube_px = _px(geo.project(corners, K, T_cam_tool[i]))
         for a, b in edges:
@@ -75,8 +79,10 @@ def _series(values: np.ndarray, scale: float = 1.0, digits: int = 2) -> list:
     return [None if np.isnan(v) else round(float(v) * scale, digits) for v in values]
 
 
-def _height_image(height_mm: np.ndarray, strokes, scale: int = 2) -> tuple[str, float, float]:
-    """Front-view height map as a JPEG (light = low, dark = high), with stroke numbers; and its range."""
+def _height_image(height_mm: np.ndarray, strokes) -> tuple[str, float, float]:
+    """Front-view height map as a JPEG (light = low, dark = high), with stroke numbers; and the
+    heights (mm) at the light and dark end of its colours."""
+    scale = HEIGHT_IMAGE_SCALE
     lo, hi = (float(v) for v in np.nanpercentile(height_mm, [2, 98]))
     level = np.clip((np.nan_to_num(height_mm, nan=lo) - lo) / (hi - lo), 0, 1)
     image = ramp_lookup()[(level * 255).astype(np.uint8)]
@@ -108,9 +114,10 @@ def _relief(height_mm: np.ndarray) -> np.ndarray:
     return image.astype(np.uint8)
 
 
-def _stroke_slices(canvas, strokes, depth, margin_mm: float = 10.0, px_per_mm: int = 3) -> dict:
+def _stroke_slices(canvas, strokes, depth) -> dict:
     """One same-sized front-view patch per stroke: canvas before and after it, its mark pixels,
-    height before and after. The patch is the largest stroke plus `margin_mm` all round."""
+    height before and after. The patch is the largest stroke plus SLICE_MARGIN_MM all round."""
+    margin_mm, px_per_mm = SLICE_MARGIN_MM, SLICE_PX_PER_MM
     rows, cols = strokes.mark_mask.shape
     mm_per_px = canvas.width_m * 1e3 / cols
     state = lambda done: canvas_state(strokes.clean_rgb, strokes.finished_rgb, strokes.stroke_map, done)
@@ -141,7 +148,7 @@ def _stroke_slices(canvas, strokes, depth, margin_mm: float = 10.0, px_per_mm: i
 
 
 def pose_section(recording, canvas, tool, faces, estimates, trajectories, fp_result, mesh, strokes, depth,
-                 agreement, picks: list[int], image_width: int = 720) -> tuple[dict, list[str]]:
+                 agreement, picks: list[int]) -> tuple[dict, list[str]]:
     """The page's `pose` data, and one annotated JPEG per frame index in `picks`.
     The other arguments are the results of the pipeline's stages (run_pose_pipeline.py);
     `estimates` and `trajectories` are per estimator, `fp_result` and `agreement` may be None."""
@@ -149,8 +156,8 @@ def pose_section(recording, canvas, tool, faces, estimates, trajectories, fp_res
     images = []
     for index in picks:
         image = _draw_frame(recording.frame(int(index)), canvas, tool, trajectories, estimates)
-        height = round(image_width * image.shape[0] / image.shape[1])
-        images.append(_jpeg(cv2.resize(image, (image_width, height), interpolation=cv2.INTER_AREA)))
+        height = round(IMAGE_WIDTH * image.shape[0] / image.shape[1])
+        images.append(_jpeg(cv2.resize(image, (IMAGE_WIDTH, height), interpolation=cv2.INTER_AREA)))
 
     sources = {}
     for name, trajectory in trajectories.items():

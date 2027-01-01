@@ -32,6 +32,9 @@ RAMP = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#519ced", "#338c
          "#257de0", "#2370cd", "#1b64be", "#1757ac", "#0f4a96", "#0e3d7e"]
 NO_DEPTH = "#8a8a8a"
 _SATURATED = 65535  # depth readings clipped at the 16-bit ceiling
+# Size of what the page embeds (choices of appearance and file size).
+IMAGE_WIDTH, DEPTH_WIDTH = 720, 480            # pixels: colour frames, depth frames
+COLOR_QUALITY, DEPTH_QUALITY = 72, 85          # JPEG quality, 0-100
 
 
 def hex_rgb(colour: str) -> tuple[int, int, int]:
@@ -61,12 +64,11 @@ def _dropped_per_second(numbers, seconds, n_bins) -> list[int]:
     return bins.tolist()
 
 
-def overview(recording: str, n_frames: int = 120, image_width: int = 720,
-             depth_width: int = 480, quality: int = 72) -> dict:
-    """Everything the page shows about the recording itself, as a JSON-ready dict.
+def overview(recording: str, n_frames: int = 120) -> dict:
+    """Everything the page shows about the recording (path of the .db3 file) itself, as a JSON-ready dict.
 
-    `viewer` holds the sampled frames; each entry's `i` is its position among the
-    paired color+depth frames, and `pairs.t` gives the time of every pair.
+    `viewer` holds `n_frames` evenly sampled frames; each entry's `i` is its position among the
+    paired color+depth frames, and `pairs.t` gives the time (seconds) of every pair.
     """
     with RealSenseBag(recording) as bag:
         info = {s: bag.stream_info(s) for s in ("color", "depth")}
@@ -90,9 +92,9 @@ def overview(recording: str, n_frames: int = 120, image_width: int = 720,
         pairs = bag.pair_indices()
         picks = np.linspace(0, len(pairs) - 1, min(n_frames, len(pairs))).astype(int).tolist()
         h, w = info["depth"]["height"], info["depth"]["width"]
-        depth_height = round(depth_width * h / w)
+        depth_height = round(DEPTH_WIDTH * h / w)
         rows = np.linspace(0, h - 1, depth_height).astype(int)[:, None]
-        cols = np.linspace(0, w - 1, depth_width).astype(int)[None, :]
+        cols = np.linspace(0, w - 1, DEPTH_WIDTH).astype(int)[None, :]
         depth_small = [bag.frame("depth", pairs[i][1]).image[rows, cols] for i in picks]
         pooled = np.concatenate([z[(z > 0) & (z < _SATURATED)] for z in depth_small]) * scale
         lo = math.floor(np.percentile(pooled, 1) * 10) / 10
@@ -103,7 +105,7 @@ def overview(recording: str, n_frames: int = 120, image_width: int = 720,
         for i, z in zip(picks, depth_small):
             ci, di = pairs[i]
             color = bag.frame("color", ci)
-            size = (image_width, round(image_width * color.image.shape[0] / color.image.shape[1]))
+            size = (IMAGE_WIDTH, round(IMAGE_WIDTH * color.image.shape[0] / color.image.shape[1]))
             level = np.clip((z * scale - lo) / (hi - lo), 0, 1)
             shaded = lut[(level * 255).astype(np.uint8)]
             shaded[z == 0] = no_depth
@@ -113,8 +115,8 @@ def overview(recording: str, n_frames: int = 120, image_width: int = 720,
                 "n": color.frame_number,
                 "median": median_m[di],
                 "valid": valid_pct[di],
-                "image": _jpeg(np.asarray(Image.fromarray(color.image).resize(size)), quality),
-                "depth": _jpeg(shaded, quality + 13),
+                "image": _jpeg(np.asarray(Image.fromarray(color.image).resize(size)), COLOR_QUALITY),
+                "depth": _jpeg(shaded, DEPTH_QUALITY),
             })
 
         expected = {s: int(numbers[s][-1] - numbers[s][0] + 1) for s in numbers}

@@ -47,23 +47,31 @@ def height_above_plane(depth_m: np.ndarray, K: np.ndarray, normal: np.ndarray, o
     return depth_m * (image_rays(depth_m.shape[-2:], K) @ normal) + offset
 
 
-def fit_plane(points: np.ndarray, inlier_m: float = 0.003, trials: int = 300, seed: int = 0):
-    """Plane through points that ignores outliers: RANSAC (try planes through 3 random points,
-    keep the one most points agree with), then least squares on the points that agree.
+# RANSAC settings of `fit_plane`. 300 trials: a trial succeeds when its 3 points all lie on the plane; even if
+# only half the points do, all 300 failing has a chance of (1 - 0.5^3)^300 = 4e-18. The trials are scored on
+# at most 5000 points to bound the run time (the canvas has many more); the final fit uses all points.
+RANSAC_TRIALS, RANSAC_SAMPLE = 300, 5000
+
+
+def fit_plane(points: np.ndarray, inlier_m: float = 0.003):
+    """Plane through points (N, 3) that ignores outliers: RANSAC (try planes through 3 random points,
+    keep the one most points agree with), then least squares on the points that agree. A point agrees
+    if it is within `inlier_m` of the plane (the default, 3 mm, is what the small flat markers are fitted
+    with; chosen by hand). The random picks are seeded, so the same points always give the same plane.
 
     Returns (normal, offset, rms) with the normal pointing towards the camera (negative z).
     rms is the spread of the agreeing points about the plane."""
     points = np.asarray(points, float)
     if len(points) < 3:
         raise ValueError("need at least 3 points to fit a plane")
-    rng = np.random.default_rng(seed)
-    sample = points[rng.choice(len(points), min(len(points), 5000), replace=False)]
+    rng = np.random.default_rng(0)
+    sample = points[rng.choice(len(points), min(len(points), RANSAC_SAMPLE), replace=False)]
     best_count = -1
-    for _ in range(trials):
+    for _ in range(RANSAC_TRIALS):
         a, b, c = sample[rng.choice(len(sample), 3, replace=False)]
         normal = np.cross(b - a, c - a)
         length = np.linalg.norm(normal)
-        if length < 1e-12:
+        if length < 1e-12:                   # the three points lie on one line: no plane
             continue
         inliers = np.abs((sample - a) @ (normal / length)) < inlier_m
         if inliers.sum() > best_count:

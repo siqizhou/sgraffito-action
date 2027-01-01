@@ -13,19 +13,16 @@ the mapping is a fixed per-pixel lookup that does not depend on depth.
 
 from __future__ import annotations
 
-import sys
 import warnings
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Iterator
 
 import cv2
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from data_parser import RealSenseBag  # noqa: E402
+from data_parser import RealSenseBag
 
-from . import geometry as geo  # noqa: E402
+from . import geometry as geo
 
 
 @dataclass
@@ -53,26 +50,20 @@ class RgbdRecording:
     def __init__(self, path: str):
         """Open the recording at `path` (.db3) and pair its colour and depth frames by time."""
         self.bag = RealSenseBag(path)
-        self.K = self.bag.camera_matrix("depth")
+        self.K = self.bag.camera_matrix("depth")            # (3, 3) intrinsics of every frame
         self._pairs = self.bag.pair_indices()
+        self._depth_scale = np.float32(self.bag.depth_scale)     # metres per unit of the stored depth
         self._map_x, self._map_y = self._color_lookup()
+        depth_indices = [d for _, d in self._pairs]
         stamps = self.bag.timestamps_ms("depth")
-        self._times = (stamps[[d for _, d in self._pairs]] - stamps[self._pairs[0][1]]) / 1e3
-        self._numbers = self.bag.frame_numbers("depth")[[d for _, d in self._pairs]]
+        # (N,) camera time of every paired frame, seconds since the first.
+        self.times_s = (stamps[depth_indices] - stamps[depth_indices[0]]) / 1e3
+        # (N,) camera frame counter of every paired frame; gaps mean dropped frames.
+        self.frame_numbers = self.bag.frame_numbers("depth")[depth_indices]
 
     def __len__(self) -> int:
         """Number of paired frames."""
         return len(self._pairs)
-
-    @property
-    def times_s(self) -> np.ndarray:
-        """(N,) camera time of every paired frame, seconds since the first."""
-        return self._times
-
-    @property
-    def frame_numbers(self) -> np.ndarray:
-        """(N,) camera frame counter of every paired frame; gaps mean dropped frames."""
-        return self._numbers
 
     def frame(self, index: int) -> RgbdFrame:
         """The paired frame at `index`, colour resampled onto the depth camera's pixels."""
@@ -80,13 +71,9 @@ class RgbdRecording:
         color = self.bag.frame("color", color_index).image
         depth = self.bag.frame("depth", depth_index).image
         return RgbdFrame(
-            index=index,
-            frame_number=int(self._numbers[index]),
-            time_s=float(self._times[index]),
+            index=index, frame_number=int(self.frame_numbers[index]), time_s=float(self.times_s[index]),
             rgb=cv2.remap(color, self._map_x, self._map_y, cv2.INTER_LINEAR),
-            depth_m=depth.astype(np.float32) * np.float32(self.bag.depth_scale),
-            K=self.K,
-        )
+            depth_m=depth.astype(np.float32) * self._depth_scale, K=self.K)
 
     def frames(self, start: int = 0, stop: int | None = None, step: int = 1) -> Iterator[RgbdFrame]:
         """Paired frames one after another, like `range(start, stop, step)`."""
