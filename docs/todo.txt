@@ -1,8 +1,141 @@
 # Data processing
 [] brainstorm methods to reliably detect each stroke placed on canvas to prep data for learning the skill
 [] keep only strokes with reliably tracked poses 
+[x] look into why the marker and FoundationPose estimators disagree on 9/18 strokes in trial1
+   (cause: the recording is missing ~27% of its frames, in bursts of 14.2 s every 30 s; FoundationPose tracks
+   from the previous frame and loses the tool across the gaps; strokes 6-9 and 14-17 are inside the two bursts)
+[] find out why the recorder drops frames (the camera counts them, the host loses them) and fix it for new recordings
+[x] make FoundationPose tracking robust to frame gaps: multi-start + score selection (findings.txt)
+[] tracking: why medians outside bursts got 0.04-0.09 mm worse with score selection; marker-free re-acquisition
+[] stroke windows: date mark onsets in seconds, not frames (windows end 0.3-0.6 s late inside bursts)
+[] replace the hand-built smoother assembly with one estimator that also works without the ArUco cube (trial3 mount)
+[] simulated replay: move the heightfield prototype (data/agent_results/sim/) into the repo as tool path + clay model
+   + renderer; add the physics clay model behind the same interface when its prototype is in
+[] tip shape: a flat plate fixed in the tool frame (owner: plate-like), one width per tool from the mark widths of
+   all its recordings, stored with the tool calibration; replace the ball tip in the clay models
+[x] trial3: mocap-to-camera time and frame alignment (ground truth in data/agent_results/mocap/)
+[] trial3: a model of the star mount (the mocap sphere layout + a measured stick is a start), masks without
+   markers (SAM comparison running), run the estimators, score them against the ground truth
+[] move the mocap alignment into the repo (modules/, with ezc3d in the setup script) once the benchmark is wanted
+
+# After the best solution is found (owner, 2027-01-01)
+[] commit it (authorised once it is in the repo and checked on both trials)
+[] organise the code, as a separate step: no redundancy; readable; a docstring for every function, in words a junior
+   student can follow; concise; same outputs and run time as before (compare the saved trajectories and timings
+   before and after the clean-up)
+
+# From the smoother work (2027-01-01)
+[x] move the GTSAM smoother into modules/pose/smoother.py; stage 7 passes tool poses
+[] clean-up: shorten smoother.py (381 lines); decide whether the per-estimator tip refit (align_tip) stays; add
+   evaluate.py (data/agent_results/gtsam/) to the repo as the fixed check
+[] tip uncertainty is too small (trial2 tip x moves 4 mm across settings, reported sigma 0.1 mm)
+[] stroke detector: split merged passes (trial2 stroke 18), complete the mark starts (trial1 strokes 1-2), and fix
+   marks detected before the tip arrives (13-15% of mark pixels)
+[] carving-time intervals with a depth-based occlusion mask; decide whether they are worth a factor (colour-only
+   version: ~1 s wide, i.e. 25-30 mm of travel)
+[] marker corners with a per-face calibration in place of marker poses (slow ~1 deg bias in the poses)
+
+# Tool geometry that would help (none of it is available now)
+Everything below is currently derived from the recordings, with the stated weakness. Measure once per tool.
+Most valuable: the tip position in the rigid body's frame (accuracy), and a model of the whole tool (needed for trial3).
+[] tip blade: width, thickness and edge shape (calipers or a close-up photo next to a ruler)
+   now: a flat plate, ~4.3 mm apparent width from the mark widths, thickness assumed ~1 mm
+   helps: groove width and cross-section in the simulation; whether depth changes the width
+[] how the blade is oriented relative to the rigid body on the tool (cube faces, or the mocap mount): which way the
+   flat side faces, about the stick's axis
+   now: unknown; the tool is held at nearly one rotation in all strokes, so the data cannot give it
+   helps: groove width when the tool is rotated; makes roll about the stick meaningful
+[] tip position in the rigid body's frame (distance from the cube or mount to the tip, and the sideways offset),
+   measured, or from a pivot calibration: tip in a dimple, tool swung around it for ~20 s in view of the camera
+   (and of the mocap for the mount)
+   now: fitted to the carved marks, 3 numbers per estimator; sideways it is only as good as the marks
+   helps: the largest one for accuracy; an independent tip makes the marks a true check rather than a fitted input
+[] CAD model or 3D scan of the whole tool with its rigid body: stick, handle, cube or star mount (STEP/STL/OBJ in
+   metres, or a turntable scan)
+   now: cube + three cylinders built from the marker cube; the handle is 2.6-4 mm off the depth data; nothing
+   exists for the trial3 star mount, so trial3 cannot be tracked at all
+   helps: FoundationPose accuracy, the render-based failure check, and any tool without ArUco markers
+[] for the ArUco cube: cube side, marker side, and which marker id is on which face (or the print file)
+   now: calibrated from the recording
+   helps: removes a calibration step and its error
+[] for the mocap mount: sphere diameter, and sphere centres in the mount's frame (the mocap software's rigid-body
+   definition file), plus where the stick's axis and the tip are in that frame
+   now: sphere centres can be taken from the .c3d; diameter and tip are not known
+   helps: detecting the spheres in the camera, and the ground-truth tip for the trial3 benchmark
+[] materials and colours of the parts (handle colour, reflective spheres, metal needle)
+   now: a red-handle colour mask specific to this tool
+   helps: colour-based checks and masks; knowing which parts the depth camera cannot see (the needle reads as
+   background in 85-97% of its pixels)
+[] clay and canvas: clay type and moisture when carved, slip layer thickness, real canvas size
+   helps: the physics clay model, which otherwise uses textbook values
 
 # Organization
 [x] move data parser files in modules to modules/data_parser (each module should be in their own directory)
 [x] move setup_foundationpose.sh to third_party 
 [x] write one setup script for the whole package in the main directory
+
+# Investigations handed to agents (started 2027-01-01; results not in yet)
+All five work read-only on the repo and data, and write only to a scratch folder.
+Conclusions are written to docs/findings.txt as each one finishes. Finished so far: 1, 2, 3, 4, 5, 8 and 9.
+
+1. Seed the FoundationPose tracker across frame gaps (the only one using the GPU)
+   - what NVIDIA's library allows: a starting pose for tracking, refinement without a full registration, a score for a given pose
+   - compare on trial1 and trial2: current behaviour; seed from the marker pose; from a constant-velocity prediction;
+     from the smoothed trajectory; re-register after every gap (expensive reference)
+   - measure inside and outside the dropped-frame bursts: tip distance to the marks, agreement with markers,
+     frames over 10 mm, largest jumps, run time
+   - why the marker estimate is also worse inside bursts, and whether that is fixable per frame
+   - whether trial3's recordings drop frames the same way
+
+2. Render-and-compare as a measurement (CPU only)
+   - render the tool mesh at an estimated pose (depth and outline) and compare with the observed frame, without using the markers
+   - as a failure detector: labelled good and bad frames, ROC, smallest pose error it can detect per degree of freedom
+   - as a measurement: can a pose be refined by minimising the mismatch, from how far off, to what accuracy
+   - whether the growth of the carved mark over time locates the tip along the stroke (the hand hides the fresh mark for ~12 frames)
+
+3. Survey for the estimation pipeline (web research)
+   - off-the-shelf and maintained: factor-graph and smoothing libraries, object trackers with and without a CAD model,
+     object reconstruction, segmentation without fiducials, render-and-compare tools, tip calibration, camera-to-mocap alignment
+   - how comparable projects produce training-grade tool trajectories, and the accuracy they report
+   - a recommended pipeline: state, measurements, motion model; tool with fiducials, tool with none and no CAD,
+     dropped frames, contact; validation against mocap; smallest version to build first
+
+4. Survey of physics simulators for the tool carving the clay (web research)
+   - MPM simulators (Taichi, Warp, Genesis, PlasticineLab), heightfield material removal, MuJoCo, SOFA, Blender, differentiable variants
+   - added on request: https://www.litchibot.com/world (what it is, whether it is fast) and the Newton physics engine
+   - what fidelity is worthwhile: kinematic removal on a heightfield, plus contact forces, or full clay simulation
+   - how the simulated result can feed back into the pose estimate
+   - a ranked answer on which is best for this task
+
+5. Prototype of a simulated replay (CPU rendering)
+   - 3D scene: board and clay as a surface that is cut where the tool tip penetrates, the tool moved along the
+     estimated pose, rendered from the real camera's viewpoint, in real time next to the video (MuJoCo as the starting point)
+   - check camera alignment at the board markers; compare the simulated groove with the detected marks, overall and per stroke
+   - how sensitive the groove is to the estimate's height error (~1 mm, about the cut depth)
+
+6. Prototype of a physics clay model (added on request: both clay models, physics preferred)
+   - clay as an elastoplastic material (MPM) in Newton, or Genesis if Newton cannot do it; the tool tip pushed through a
+     patch of clay along the estimated path, one stroke at a time
+   - same small interface as the heightfield carve (move the tool to a pose at a time; return the clay surface as a
+     height map in the canvas frame), so rendering and comparison with the marks are shared
+   - driving the tool with the raw estimated height (noise ~ cut depth) versus a set depth while in contact
+   - material parameters for wet clay, how sensitive the groove is to them, run time and GPU memory
+
+7. SAM 2 versus SAM 3 for masks of the trial3 tool (no fiducials)
+   - install both; mask quality on the tool (thin stick kept, hand excluded), propagation through the video and across
+     frame gaps, SAM 3 text prompts with no click, speed, memory, licences; recommendation
+
+8. Ground truth for trial3 from motion capture
+   - locate the mocap spheres in the camera images (no learned pose estimator), fixed transform mocap -> camera from
+     the still recording, clock offset for recording2, held-out error, the tool tip in the rigid-body frame
+   - per camera frame: ground-truth tool pose in the camera and canvas frames, with an error budget
+
+9. Optimise the GTSAM smoother into the clean estimator (CPU)
+   - first build and freeze the evaluation: held-out strokes (marks of held-out strokes not used), inside and outside
+     the dropped-frame bursts, estimator dropout with coverage of the reported uncertainty, smoothness, stability
+     to initialisation, run time; baseline = the current smoother.py
+   - then iterate on the model, logging every step: why the tip offset slides, long runs of wrong tracker poses
+     without a gating threshold, inter-estimator frame offset as a variable, noise estimated from the data,
+     marker corners instead of marker poses, canvas tilt, contact as a latent variable, speed
+   - one configuration for both trials; any number of pose streams, none assumed to be ArUco
+   - deliver smoother.py, evaluate.py, a log of every iteration, and results for both trials

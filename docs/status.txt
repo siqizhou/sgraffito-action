@@ -1,0 +1,86 @@
+Where things stand. Rewritten whenever something changes; read this first when picking the work up.
+Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
+
+Last updated: 2027-01-01, morning
+
+GOAL RIGHT NOW
+  Make the tool pose data good enough to train generative policies: one clean estimator, working without the
+  ArUco cube, checked against motion capture on trial3. Build order accepted by the owner (findings.txt, last entry):
+  0 mocap ground truth for trial3 -> 1 fix tracking across frame gaps -> 2 GTSAM smoother -> 3 marker-free path
+  (SAM masks, model of the mount) -> 4 render-and-compare only if needed. In parallel: a simulated replay with two
+  clay models behind one interface (heightfield carve and physics), physics preferred.
+
+RUNNING (agents started in the Claude session of 2027-01-01; they die with the session and their scratch folders
+can be wiped on reboot; their briefs are in todo.txt, "Investigations handed to agents")
+  Scratch root: /tmp/claude-1000/s/469672022826/scratchpad/
+  1 tracker seeding: finished and in the repo (findings.txt).
+  6 physics clay model (Newton MPM)    -> agent_mpm/     (GPU)            feeds the simulated replay
+  7 SAM 2 vs SAM 3 on trial3           -> agent_sam/     (GPU)            feeds step 3
+  8 mocap ground truth for trial3: finished (findings.txt); result in data/agent_results/mocap/.
+  Finished: 2 (render-and-compare), 3 (pipeline survey), 4 (simulator survey), 5 (heightfield simulation); all in
+  findings.txt. Scripts of 2 and 5 are copied to data/agent_results/{render,sim}/ (git-ignored, survives a reboot);
+  5's venv with MuJoCo is only in the scratch folder (recreate: venv --system-site-packages from the fpose env,
+  pip install mujoco PyOpenGL glfw).
+  When one reports: write its conclusion to findings.txt, then act on it. If the session died, rerun the brief.
+
+KNOWN PROBLEM being worked on: the simulated replay misses real contacts (findings.txt, last entries): stroke
+  starts are lost because contact is only allowed inside the late stroke windows; the surface is not z = 0; the
+  burst strokes are poorly estimated. The smoother agent (9) has this as a requirement.
+
+ESTIMATOR STRUCTURE (owner, 2027-01-01): rendering is the refinement step. Trajectory -> simulated canvas ->
+  compare with the real canvas both ways -> residuals -> solve again with pose measurements and motion prior.
+  Agent 9 is building this. The tool rendered against depth is only a failure check.
+
+WORKING RULE (owner, 2027-01-01): self-optimise towards a clean, reusable pipeline with no case-by-case
+  tuning. One configuration for every recording; numbers come from the data or from physics; each piece is
+  improved against a fixed evaluation built first. Full text in findings.txt.
+
+HALF DONE
+  Nothing half done on the smoother: the GTSAM smoother is in modules/pose/smoother.py and stage 7, checked equal
+    to the agent's result on both trials (findings.txt, last entry). Remaining for it: clean-up (shorten, add
+    evaluate.py), the too-small tip uncertainty, and the upstream tracking fix for the burst strokes.
+  3D simulated replay: still outside the repo (data/agent_results/sim/; sim_replay_track.py takes TRACK=<npz>).
+    Videos from the new smoother: data/agent_results/gtsam/sim_replay_trial{1,2}.mp4.
+  Trial3 cannot run through the pipeline yet: no ArUco cube on the tool, no mesh of the star mount. The two
+  recordings share one folder, and the pipeline writes to <recording folder>/pose/, so they would collide.
+
+CODE STATE (branch pose-pipeline; see `git log`: the work below was committed on 2027-01-01, not pushed)
+  modules/strokes/alignment.py   new: tip point refitted to the marks; mark positions and distances
+  modules/pose/smoother.py       new: GTSAM factor-graph smoother (pose + velocity per frame, tip, surface tilt,
+                                 carving probability; canvas compared both ways)
+  modules/pose/replay.py         new: side-by-side replay video, real time
+  modules/pose/run_pose_pipeline.py  stage 7: tip refit per estimator, then smoother -> pose/trajectory_smoothed.npz
+  modules/pose/report.py         overlay draws the refitted tip
+  modules/strokes/dataset.py, __init__.py   mark_distance_mm field, docstring
+  docs/todo.txt, docs/findings.txt, docs/status.txt, .claude/skills/keep-notes/
+  .gitignore: .claude/ is ignored except .claude/skills/, so the keep-notes skill is tracked (owner agreed)
+  Outside the repo: `ezc3d` and `gtsam` (4.3.0, with pytest, pluggy, iniconfig) were pip-installed into the
+  fpose conda env. setup.sh does not install them yet.
+
+NEXT STEPS
+  1. Collect the agents' results as they arrive; write each to findings.txt.
+  2. Step 0: ground truth exists (data/agent_results/mocap/out_recording2/ground_truth.npz). Still needed to
+     benchmark: an estimate on trial3 (model of the mount + masks), then a scoring script.
+  3. Step 1: done for tracking (multi-start + score selection, depth-based loss check). Not done: the
+     render-based failure check for every pose source (data/agent_results/render/).
+  4. Step 2: done (GTSAM smoother in the pipeline).
+  5. Simulated replay: one interface, two clay models; replace the drawn grooves in replay.py. Rendering may use
+     the graphics hardware (owner). Tip: a flat plate (owner), one width per tool pooled over its recordings (~4.3 mm),
+     stored with the tool calibration; replaces the ball tip.
+  6. gtsam is in third_party/setup_foundationpose.sh; add ezc3d when the trial3 benchmark enters the repo.
+  7. When the best solution is in the repo and checked: commit it (owner authorised this on 2027-01-01). Push only
+     if asked.
+  8. Then organise the code (separate commit): no redundancy, every function documented in words a junior student
+     can follow, concise, and no change in outputs or run time (save trajectories and timings before, compare after).
+
+HOW TO RUN
+  cd <repo>; source third_party/env.sh
+  $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial1/Recording_1.db3
+  $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial2/Recording_2.db3 --calibration-from data/trial1/Recording_1.db3
+  $FP_PYTHON modules/pose/replay.py data/trial1/Recording_1.db3        -> data/trial1/pose/replay.mp4
+  Stages are cached in <recording folder>/pose/cache/; --force recomputes. If the GPU disappears, the owner's
+  `nvidiareloadnvm` alias brings it back (needs their password).
+
+WAITING ON THE OWNER
+  - Where trial3's two recordings should live (one folder each?).
+  - What stalls the recorder every 30 s (needs a look at the recording setup).
