@@ -27,7 +27,7 @@ source "$ROOT/third_party/env.sh"
 PYTHONPATH="$ROOT/modules" "$FP_PYTHON" - <<'PY'
 import cv2, gtsam, numpy, PIL, scipy, trimesh
 import foundation_pose_nvidia
-import data_parser, pose.evaluate, pose.run_pose_pipeline, strokes.dataset   # every module of the repo
+import data_parser, pose.evaluate, pose.run_pose_pipeline, actions.dataset   # every module of the repo
 cv2.aruco.ArucoDetector    # the marker detector needs OpenCV >= 4.7 with the ArUco module
 print(f"numpy {numpy.__version__}, scipy {scipy.__version__}, Pillow {PIL.__version__}, OpenCV {cv2.__version__}, "
       f"trimesh {trimesh.__version__}, gtsam and the FoundationPose library ok")

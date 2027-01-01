@@ -1,7 +1,7 @@
 """Is the tip carving, and which mark? The smoother's E step (smoother.py, step 2), without GTSAM.
 
-Per frame the tip is in one hidden state: not carving, carving one of the marks on the clay, or carving a
-stroke that left no marks. "Hidden" because no measurement shows the state directly; it is worked out from
+Per frame the tip is in one hidden state: not carving, carving one of the marks on the clay, or carving an
+action that left no marks. "Hidden" because no measurement shows the state directly; it is worked out from
 
     the canvas     every piece of every mark was carved by some frame inside the interval in which the camera
                    saw it change from clean to marked (`carvers`)
@@ -26,11 +26,11 @@ import numpy as np
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-from strokes.grooves import Groove, pieces
+from actions.grooves import Groove, pieces
 
 
 class Mark(NamedTuple):
-    """One mark on the clay: the centre lines of all strokes that run into each other, as m points."""
+    """One mark on the clay: the centre lines of all actions that run into each other, as m points."""
     tree: cKDTree                         # finds the point nearest to a position
     centre: np.ndarray                    # (m, 2) the points, canvas frame, metres
     across: np.ndarray                    # (m, 2) unit direction across the groove at each point
@@ -51,9 +51,9 @@ class Clay(NamedTuple):
 
 def make_clay(marks: dict[int, np.ndarray], grooves: dict[int, Groove], carved_s: dict[int, np.ndarray],
               groove_sigma: float, centre_xy: np.ndarray, cut_depth_m: float) -> Clay:
-    """The marks a carving tip has to agree with, from the centre line of every stroke (`grooves.mark_lines`)
-    and when its mark pixels were carved (`carved_s`). The stroke detector can cut one mark into several
-    strokes (two passes over the same line), so centre-line points nearer to each other than one mark width
+    """The marks a carving tip has to agree with, from the centre line of every action (`grooves.mark_lines`)
+    and when its mark pixels were carved (`carved_s`). The action detector can cut one mark into several
+    actions (two passes over the same line), so centre-line points nearer to each other than one mark width
     (sqrt(12) x `groove_sigma`, see `grooves.mark_lines`) are put together as one mark.
     A mark ends where its last pixel is, so its end is known to half a pixel of the `marks` (mm, on a grid)."""
     join = lambda parts, width: np.concatenate([np.zeros((0, width)), *parts])
@@ -71,13 +71,13 @@ def make_clay(marks: dict[int, np.ndarray], grooves: dict[int, Groove], carved_s
                 groove_sigma, end, centre_xy, np.array([cut_depth_m, groove_sigma, end]) ** 2)
 
 
-def in_unmarked_stroke(times: np.ndarray, stroke_id: np.ndarray, grooves: dict[int, Groove]) -> np.ndarray:
-    """Per frame, True if the stroke window nearest in time belongs to a stroke without marks. The canvas
-    says nothing about such a stroke, so only the tip's height can tell whether it is carving then."""
-    in_window = np.nonzero(stroke_id > 0)[0]
+def in_unmarked_action(times: np.ndarray, action_id: np.ndarray, grooves: dict[int, Groove]) -> np.ndarray:
+    """Per frame, True if the action window nearest in time belongs to an action without marks. The canvas
+    says nothing about such an action, so only the tip's height can tell whether it is carving then."""
+    in_window = np.nonzero(action_id > 0)[0]
     if not len(in_window):
         return np.zeros(len(times), bool)
-    nearest = stroke_id[in_window[np.abs(times[in_window][:, None] - times[None]).argmin(0)]]
+    nearest = action_id[in_window[np.abs(times[in_window][:, None] - times[None]).argmin(0)]]
     return ~np.isin(nearest, list(grooves))
 
 
@@ -104,7 +104,7 @@ def state_fits(tip, cov, times, measured, unmarked, carver, tilt, clay: Clay) ->
     """What each frame by itself says about the state of the tip: (n, 2 + marks) how well the tip, as step 1
     places it, fits each state: its likelihood (the probability density of seeing the tip there if the state
     were true), scaled to 1 for the best state of the frame.
-    The states (columns): not carving; carving each of `clay.marks`; carving a stroke that left no marks
+    The states (columns): not carving; carving each of `clay.marks`; carving an action that left no marks
     (possible only in `unmarked` frames).
         carving a mark   the tip misses "on the surface, on the centre line of the mark, not beyond its ends"
                          only by `clay.variance` plus its own uncertainty. A mark counts as far as it exists
@@ -115,7 +115,7 @@ def state_fits(tip, cov, times, measured, unmarked, carver, tilt, clay: Clay) ->
     measurements around the gap, so together they count as one frame: each as one over their number.
     A frame that carved a piece of a mark (`carver`, from `carvers`) is carving.
     `tip`, `cov`, `times`, `tilt`: as in `carvers`; `measured`: (n,) bool, the frame has a pose measurement;
-    `unmarked`: (n,) bool, from `in_unmarked_stroke`."""
+    `unmarked`: (n,) bool, from `in_unmarked_action`."""
     n, frame = len(tip), np.arange(len(tip))
     height = tip[:, 2] - (tip[:, :2] - clay.centre_xy) @ tilt
     area, up = np.prod(np.ptp(tip[:, :2], axis=0)), np.array([-tilt[0], -tilt[1], 1.0])
@@ -177,7 +177,7 @@ def carving_states(fits: np.ndarray, passes: int, tolerance: float) -> np.ndarra
 
 def mark_at(clay: Clay, index: int, time: float) -> tuple | None:
     """The part of a mark that exists at a time (see `state_fits`), as `smoother_graph.carving_error`
-    takes it: (tree, centre, across, along). None past the last mark: a stroke without marks."""
+    takes it: (tree, centre, across, along). None past the last mark: an action without marks."""
     if index == len(clay.marks):
         return None
     mark = clay.marks[index]

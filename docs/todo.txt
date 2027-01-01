@@ -1,13 +1,13 @@
 # Data processing
-[] brainstorm methods to reliably detect each stroke placed on canvas to prep data for learning the skill
-[] keep only strokes with reliably tracked poses 
-[x] look into why the marker and FoundationPose estimators disagree on 9/18 strokes in trial1
+[] brainstorm methods to reliably detect each action placed on canvas to prep data for learning the skill
+[] keep only actions with reliably tracked poses 
+[x] look into why the marker and FoundationPose estimators disagree on 9/18 actions in trial1
    (cause: the recording is missing ~27% of its frames, in bursts of 14.2 s every 30 s; FoundationPose tracks
-   from the previous frame and loses the tool across the gaps; strokes 6-9 and 14-17 are inside the two bursts)
+   from the previous frame and loses the tool across the gaps; actions 6-9 and 14-17 are inside the two bursts)
 [] find out why the recorder drops frames (the camera counts them, the host loses them) and fix it for new recordings
 [x] make FoundationPose tracking robust to frame gaps: multi-start + score selection (findings.txt)
 [] tracking: why medians outside bursts got 0.04-0.09 mm worse with score selection; marker-free re-acquisition
-[] stroke windows: date mark onsets in seconds, not frames (windows end 0.3-0.6 s late inside bursts)
+[] action windows: date mark onsets in seconds, not frames (windows end 0.3-0.6 s late inside bursts)
 [] replace the hand-built smoother assembly with one estimator that also works without the ArUco cube (trial3 mount)
 [] simulated replay: move the heightfield prototype (data/agent_results/sim/) into the repo as tool path + clay model
    + renderer; add the physics clay model behind the same interface when its prototype is in
@@ -29,7 +29,7 @@
 [] clean-up: shorten smoother.py (381 lines); decide whether the per-estimator tip refit (align_tip) stays; add
    evaluate.py (data/agent_results/gtsam/) to the repo as the fixed check
 [] tip uncertainty is too small (trial2 tip x moves 4 mm across settings, reported sigma 0.1 mm)
-[] stroke detector: split merged passes (trial2 stroke 18), complete the mark starts (trial1 strokes 1-2), and fix
+[] action detector: split merged passes (trial2 action 18), complete the mark starts (trial1 actions 1-2), and fix
    marks detected before the tip arrives (13-15% of mark pixels)
 [] carving-time intervals with a depth-based occlusion mask; decide whether they are worth a factor (colour-only
    version: ~1 s wide, i.e. 25-30 mm of travel)
@@ -43,7 +43,7 @@ Most valuable: the tip position in the rigid body's frame (accuracy), and a mode
    helps: groove width and cross-section in the simulation; whether depth changes the width
 [] how the blade is oriented relative to the rigid body on the tool (cube faces, or the mocap mount): which way the
    flat side faces, about the stick's axis
-   now: unknown; the tool is held at nearly one rotation in all strokes, so the data cannot give it
+   now: unknown; the tool is held at nearly one rotation in all actions, so the data cannot give it
    helps: groove width when the tool is rotated; makes roll about the stick meaningful
 [] tip position in the rigid body's frame (distance from the cube or mount to the tip, and the sideways offset),
    measured, or from a pivot calibration: tip in a dimple, tool swung around it for ~20 s in view of the camera
@@ -91,7 +91,7 @@ Conclusions are written to docs/findings.txt as each one finishes. Finished so f
    - render the tool mesh at an estimated pose (depth and outline) and compare with the observed frame, without using the markers
    - as a failure detector: labelled good and bad frames, ROC, smallest pose error it can detect per degree of freedom
    - as a measurement: can a pose be refined by minimising the mismatch, from how far off, to what accuracy
-   - whether the growth of the carved mark over time locates the tip along the stroke (the hand hides the fresh mark for ~12 frames)
+   - whether the growth of the carved mark over time locates the tip along the action (the hand hides the fresh mark for ~12 frames)
 
 3. Survey for the estimation pipeline (web research)
    - off-the-shelf and maintained: factor-graph and smoothing libraries, object trackers with and without a CAD model,
@@ -110,12 +110,12 @@ Conclusions are written to docs/findings.txt as each one finishes. Finished so f
 5. Prototype of a simulated replay (CPU rendering)
    - 3D scene: board and clay as a surface that is cut where the tool tip penetrates, the tool moved along the
      estimated pose, rendered from the real camera's viewpoint, in real time next to the video (MuJoCo as the starting point)
-   - check camera alignment at the board markers; compare the simulated groove with the detected marks, overall and per stroke
+   - check camera alignment at the board markers; compare the simulated groove with the detected marks, overall and per action
    - how sensitive the groove is to the estimate's height error (~1 mm, about the cut depth)
 
 6. Prototype of a physics clay model (added on request: both clay models, physics preferred)
    - clay as an elastoplastic material (MPM) in Newton, or Genesis if Newton cannot do it; the tool tip pushed through a
-     patch of clay along the estimated path, one stroke at a time
+     patch of clay along the estimated path, one action at a time
    - same small interface as the heightfield carve (move the tool to a pose at a time; return the clay surface as a
      height map in the canvas frame), so rendering and comparison with the marks are shared
    - driving the tool with the raw estimated height (noise ~ cut depth) versus a set depth while in contact
@@ -131,7 +131,7 @@ Conclusions are written to docs/findings.txt as each one finishes. Finished so f
    - per camera frame: ground-truth tool pose in the camera and canvas frames, with an error budget
 
 9. Optimise the GTSAM smoother into the clean estimator (CPU)
-   - first build and freeze the evaluation: held-out strokes (marks of held-out strokes not used), inside and outside
+   - first build and freeze the evaluation: held-out actions (marks of held-out actions not used), inside and outside
      the dropped-frame bursts, estimator dropout with coverage of the reported uncertainty, smoothness, stability
      to initialisation, run time; baseline = the current smoother.py
    - then iterate on the model, logging every step: why the tip offset slides, long runs of wrong tracker poses
@@ -154,20 +154,20 @@ From the SAM comparison (2027-01-01)
 
 From the code clean-up (2027-01-01)
 [] one mm-per-pixel convention for the front view (W/(cols-1)); this changes outputs slightly, so check with evaluate.py
-[] load_strokes should read trajectory_smoothed.npz
+[] load_actions should read trajectory_smoothed.npz
 [] decide: drop align_tip and the per-estimator trajectory files, or keep them as diagnostics (owner's call)
-[] guard the contact-prior update against no frames outside stroke windows
+[] guard the contact-prior update against no frames outside action windows
 
 11. Canvas comparison as refinement (agent brief, 2027-01-01)
    - per frame: canvas front view + occlusion mask from depth; each pixel seen clean / seen marked / not seen
    - per mark piece: time interval [last seen clean, first seen marked] in seconds
-   - use it in the smoother in place of stroke-detector windows (coverage factor inside the interval, carving prior)
+   - use it in the smoother in place of action-detector windows (coverage factor inside the interval, carving prior)
    - measure interval widths first; one configuration, no tuning; evaluate.py before vs after; no commit
 
 From the canvas comparison (2027-01-01)
 [] mask the tool tip in the front view by rendering the tool from its pose (the tip looks like a mark; closes intervals 2-5 mm early)
-[] trial 2 strokes 19, 7, 20 (pieces on time 0.35 / 0.64 / 0.69); stray pixels assigned to the wrong stroke (7, 13, 19)
-[] held-out evaluation falls back on stroke windows; make it test the canvas evidence
+[] trial 2 actions 19, 7, 20 (pieces on time 0.35 / 0.64 / 0.69); stray pixels assigned to the wrong action (7, 13, 19)
+[] held-out evaluation falls back on action windows; make it test the canvas evidence
 [] tip point still moves between versions (trial 2: 30.2 -> 28.2 mm); covariance too small
 [] shorten smoother.py (398 lines)
 [] check the "first 20 frames show no hand" assumption on other recordings
@@ -181,7 +181,7 @@ From the canvas comparison (2027-01-01)
 15. Code clean-up round 2 (owner, 2027-01-02; start AFTER agents 12, 13, 14 have landed and are committed)
    - "launch some agents to clean up code and make the code concise readable (don't compromise results!) I want a code
      base I can easily navigate and understandable by junior researchers"
-   - several agents, one area each (pose estimation stages / smoother + strokes / sim), so they do not edit the same files
+   - several agents, one area each (pose estimation stages / smoother + actions / sim), so they do not edit the same files
    - outputs must stay byte-identical to the commit before the clean-up (same check as clean-up 1: compare script on
      both trials, evaluate.py identical, run time no worse); smoother.py back under ~300 lines
    - navigation: a short README per module folder (what each file does, in pipeline order, how to run), one entry
@@ -191,7 +191,7 @@ From the canvas comparison (2027-01-01)
    Each was told: the previous agent's partial work is in the tree / data/agent_results/<task>/ and the old scratch;
    continue, do not start over; no commit. File ownership so they do not collide:
    - 13 (gaps, tops, sideways jumps, render-vs-video as measure and as the mark term): modules/pose/{smoother,
-     evaluate,trajectory,run_pose_pipeline}.py, modules/strokes/; results in data/agent_results/gaps/
+     evaluate,trajectory,run_pose_pipeline}.py, modules/actions/; results in data/agent_results/gaps/
    - 14 (sim replay in the repo; heightfield preview + prototype physics through one entry point, plate tip,
      MuJoCo render, setup script tested): modules/sim/, modules/pose/replay.py, setup.sh, third_party/setup_sim.sh,
      .gitignore; results in data/agent_results/sim_repo/
@@ -222,14 +222,13 @@ From the fast physics clay (2027-01-01 evening)
    Not part of the clean-up (changes results, queued after it): one plate width per tool; render-vs-video as a
    term in the estimator.
 
-18. Rename stroke -> action everywhere (owner, 2027-01-01 late: "change all field, file names to from stroke to action
-   ... this include generated npz files and module names etc")
-   - waits for clean-up round 2 (pose stages and sim agents still edit the same files; their identical-check uses the old names)
-   - scope: modules/strokes/ -> modules/actions/; classes (StrokeResult, Stroke, StrokeConfig, StrokeDepth, StrokeAgreement),
-     functions (detect_strokes, load_strokes, stage_strokes ...), fields (stroke, stroke_id, stroke_map, per_stroke ...),
-     files (strokes.npz -> actions.npz, cache 6_strokes.pkl), the HTML report and its template, docstrings, READMEs,
-     setup.sh, the skills, docs/idea_development/main.tex, status.txt / todo.txt going forward
-   - about 500 places in ~30 files; owner confirmed "yes everything change to actions; do this right after the agents
-     finish": prose and the older notes (findings.txt included) change too, with one note at the rename
-   - check: values identical to before apart from names (compare with a name map), evaluate.py same numbers;
-     regenerate stage 6 caches (their pickles name the old module) and rename the files in data/trial*/pose/
+18. Rename to "action" everywhere (owner, 2027-01-01): DONE for code, files, fields, READMEs, skills and notes; see
+   findings.txt. Not touched: docs/idea_development/ (the owner's own text). Scratch scripts under
+   data/agent_results/ still use the old names (strokes.npz, modules/strokes) and will not run as they are.
+17b. Clean-up round 2: DONE and committed (findings.txt).
+
+From clean-up round 2 (proposals, not done)
+[] write actions.npz from modules/actions/ (next to dataset.py that reads it); run_pose_pipeline.py would drop under 300 lines
+[] load_actions should read the smoothed trajectory (estimator="smoothed" fails today) and take the recording path
+[] state the origin of the constants now marked "chosen by hand"
+[] remove the `config` parameters nobody passes; decide whether `time_s` stays in the clay interface

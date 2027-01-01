@@ -1,21 +1,21 @@
-"""Detect strokes from the marks that appear on the canvas.
+"""Detect actions from the marks that appear on the canvas.
 
 Idea: a cut leaves a mark that is darker than the clay around it and stays there.
 Compare the clean canvas at the start of the recording with the finished canvas
 at the end to find the mark pixels, then go through the frames to find when each
 of those pixels turned from clay into mark. The count of marks present (the
-"mark level") climbs while a stroke is being drawn and stays flat in between,
-so each climb is one stroke.
+"mark level") climbs while an action is being drawn and stays flat in between,
+so each climb is one action.
 
 Steps:
 
     1 front view    warp the canvas to a flat image, 1 px = 1 mm
     2 mark pixels   darker in the finished canvas than in the clean one
     3 onset         per mark pixel, the first frame where it looks like a mark
-    4 strokes       the time intervals in which the mark level climbs
+    4 actions       the time intervals in which the mark level climbs
 
 Assumptions: the camera does not move, and the first and last frames show the
-canvas with no hand or tool in front of it. Strokes are told apart by the
+canvas with no hand or tool in front of it. Actions are told apart by the
 pause between them, not by their shape, so they may cross or touch.
 """
 
@@ -30,8 +30,8 @@ from pose import geometry as geo
 
 
 @dataclass
-class StrokeConfig:
-    """Settings of the stroke detector."""
+class ActionConfig:
+    """Settings of the action detector."""
     mm_per_px: float = 1.0
     reference_frames: int = 20     # frames averaged at each end of the recording (clean / finished canvas)
     surround_mm: float = 8.0       # a mark is darker than the clay within about this distance
@@ -44,11 +44,11 @@ class StrokeConfig:
     border_mm: float = 12.0        # ignore this margin of the canvas (board edge, markers)
     growth_window_s: float = 0.2   # the mark level's growth is measured over this long
     min_growth_px_per_s: float = 40.0  # drawing: mark pixels appear faster than this
-    merge_gap_s: float = 0.3       # pauses shorter than this do not split a stroke
+    merge_gap_s: float = 0.3       # pauses shorter than this do not split an action
     same_mark_gap_s: float = 2.0   # ...nor do pauses up to this long, if drawing resumes on the same mark
     same_mark_mm: float = 1.0      # "the same mark": connected to the part already drawn, bridging gaps this small
-    trim_percent: float = 5.0      # a stroke runs from this share of its pixels having appeared to 100 minus it
-    min_stroke_px: int = 50        # a climb of fewer mark pixels is a speck, not a stroke
+    trim_percent: float = 5.0      # an action runs from this share of its pixels having appeared to 100 minus it
+    min_action_px: int = 50        # a climb of fewer mark pixels is a speck, not an action
 
 
 @dataclass
@@ -58,13 +58,13 @@ class MarkOnsets:
     rows: np.ndarray         # the clearly marked pixels used for timing...
     cols: np.ndarray
     onset: np.ndarray        # ...and the first frame in which each looks like a mark
-    clean_rgb: np.ndarray    # front view of the canvas before the first stroke...
+    clean_rgb: np.ndarray    # front view of the canvas before the first action...
     finished_rgb: np.ndarray  # ...and after the last
 
 
 @dataclass
-class Stroke:
-    """One stroke: when it was drawn and where its mark is."""
+class Action:
+    """One action: when it was drawn and where its mark is."""
     index: int               # 1-based, in drawing order
     start_frame: int         # paired-frame indices, inclusive
     end_frame: int
@@ -72,19 +72,19 @@ class Stroke:
     end_s: float
     centre_mm: tuple[float, float]   # (x, y) in the canvas frame
     extent_mm: tuple[float, float, float, float]  # x min, x max, y min, y max
-    pixels: int              # mark pixels that appeared during the stroke
+    pixels: int              # mark pixels that appeared during the action
 
 
 @dataclass
-class StrokeResult:
-    """The result of `detect_strokes`."""
-    strokes: list[Stroke]
-    stroke_id: np.ndarray    # per frame: index of the stroke being drawn, 0 if none
+class ActionResult:
+    """The result of `detect_actions`."""
+    actions: list[Action]
+    action_id: np.ndarray    # per frame: index of the action being drawn, 0 if none
     mark_level: np.ndarray   # per frame: mark pixels that have appeared so far
     mark_pixels: int         # all mark pixels in the finished canvas
     mark_mask: np.ndarray = field(repr=False, default=None)  # front view, True on marks
-    stroke_map: np.ndarray = field(repr=False, default=None)  # front view, stroke index on its mark pixels, else 0
-    clean_rgb: np.ndarray = field(repr=False, default=None)     # front view of the canvas before the first stroke
+    action_map: np.ndarray = field(repr=False, default=None)  # front view, action index on its mark pixels, else 0
+    clean_rgb: np.ndarray = field(repr=False, default=None)     # front view of the canvas before the first action
     finished_rgb: np.ndarray = field(repr=False, default=None)  # ...and after the last
 
 
@@ -106,14 +106,14 @@ def map_mm_per_px(canvas, shape: tuple[int, int]) -> tuple[float, float]:
     return canvas.width_m * 1e3 / (shape[1] - 1), canvas.height_m * 1e3 / (shape[0] - 1)
 
 
-def mark_points(strokes: StrokeResult, canvas) -> dict[int, np.ndarray]:
-    """Per stroke: (n, 2) positions of its mark pixels in the canvas frame, millimetres."""
-    rows = strokes.stroke_map.shape[0]
-    mm_x, mm_y = map_mm_per_px(canvas, strokes.stroke_map.shape)
+def mark_points(actions: ActionResult, canvas) -> dict[int, np.ndarray]:
+    """Per action: (n, 2) positions of its mark pixels in the canvas frame, millimetres."""
+    rows = actions.action_map.shape[0]
+    mm_x, mm_y = map_mm_per_px(canvas, actions.action_map.shape)
     points = {}
-    for stroke in strokes.strokes:
-        r, c = np.nonzero(strokes.stroke_map == stroke.index)
-        points[stroke.index] = np.stack([c * mm_x, (rows - 1 - r) * mm_y], 1)
+    for action in actions.actions:
+        r, c = np.nonzero(actions.action_map == action.index)
+        points[action.index] = np.stack([c * mm_x, (rows - 1 - r) * mm_y], 1)
     return points
 
 
@@ -133,13 +133,13 @@ def _smooth(rgb: np.ndarray) -> np.ndarray:
     return cv2.GaussianBlur(rgb.astype(np.float32), (0, 0), 3)
 
 
-def detect_strokes(recording, canvas, config: StrokeConfig | None = None) -> StrokeResult:
-    """All strokes of a recording (steps 1-4 of the module docstring)."""
-    config = config or StrokeConfig()
-    return strokes_from_onsets(mark_onsets(recording, canvas, config), recording.times_s, config)
+def detect_actions(recording, canvas, config: ActionConfig | None = None) -> ActionResult:
+    """All actions of a recording (steps 1-4 of the module docstring)."""
+    config = config or ActionConfig()
+    return actions_from_onsets(mark_onsets(recording, canvas, config), recording.times_s, config)
 
 
-def mark_onsets(recording, canvas, config: StrokeConfig) -> MarkOnsets:
+def mark_onsets(recording, canvas, config: ActionConfig) -> MarkOnsets:
     """Steps 1-3: the mark pixels, and the frame in which each clearly marked one appeared."""
     n = len(recording)
     H, size = front_view_homography(canvas, recording.K, config.mm_per_px)
@@ -190,8 +190,8 @@ def mark_onsets(recording, canvas, config: StrokeConfig) -> MarkOnsets:
     return MarkOnsets(marks, rows, cols, onset, as_image(clean_views), as_image(finished_views))
 
 
-def strokes_from_onsets(onsets: MarkOnsets, times: np.ndarray, config: StrokeConfig) -> StrokeResult:
-    """Step 4: group the mark pixels into strokes by when they appeared. `times`: (N,) frame times, seconds."""
+def actions_from_onsets(onsets: MarkOnsets, times: np.ndarray, config: ActionConfig) -> ActionResult:
+    """Step 4: group the mark pixels into actions by when they appeared. `times`: (N,) frame times, seconds."""
     marks, rows, cols, onset = onsets.marks, onsets.rows, onsets.cols, onsets.onset
     n, height = len(times), marks.shape[0]
 
@@ -227,9 +227,9 @@ def strokes_from_onsets(onsets: MarkOnsets, times: np.ndarray, config: StrokeCon
     found = []
     for start, end in merged:
         member = (onset >= start) & (onset <= end)
-        if member.sum() < config.min_stroke_px:
+        if member.sum() < config.min_action_px:
             continue
-        # Trim the slow tails: keep the span in which the middle of the stroke's pixels appeared.
+        # Trim the slow tails: keep the span in which the middle of the action's pixels appeared.
         start, end = (int(v) for v in np.percentile(onset[member], [config.trim_percent, 100 - config.trim_percent]))
         x_mm = cols[member] * config.mm_per_px
         y_mm = (height - 1 - rows[member]) * config.mm_per_px
@@ -239,12 +239,12 @@ def strokes_from_onsets(onsets: MarkOnsets, times: np.ndarray, config: StrokeCon
             extent_mm=tuple(float(v) for v in (*np.percentile(x_mm, [2, 98]), *np.percentile(y_mm, [2, 98]))),
             pixels=int(member.sum()))))
     found.sort(key=lambda item: item[1]["start_frame"])
-    strokes = [Stroke(index=i + 1, **fields) for i, (_, fields) in enumerate(found)]
+    actions = [Action(index=i + 1, **fields) for i, (_, fields) in enumerate(found)]
 
-    stroke_id = np.zeros(n, int)
-    stroke_map = np.zeros(marks.shape, np.int16)
-    for stroke, (member, _) in zip(strokes, found):
-        stroke_id[stroke.start_frame:stroke.end_frame + 1] = stroke.index
-        stroke_map[rows[member], cols[member]] = stroke.index
-    return StrokeResult(strokes, stroke_id, mark_level, int(marks.sum()), marks, stroke_map,
+    action_id = np.zeros(n, int)
+    action_map = np.zeros(marks.shape, np.int16)
+    for action, (member, _) in zip(actions, found):
+        action_id[action.start_frame:action.end_frame + 1] = action.index
+        action_map[rows[member], cols[member]] = action.index
+    return ActionResult(actions, action_id, mark_level, int(marks.sum()), marks, action_map,
                         onsets.clean_rgb, onsets.finished_rgb)

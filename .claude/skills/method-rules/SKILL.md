@@ -1,6 +1,6 @@
 ---
 name: method-rules
-description: The owner's standing rules and decisions for how the tool pose is estimated, simulated and evaluated in this repo. Use before designing or changing any estimation, tracking, smoothing, stroke detection, simulation or evaluation step, and before briefing an agent on one.
+description: The owner's standing rules and decisions for how the tool pose is estimated, simulated and evaluated in this repo. Use before designing or changing any estimation, tracking, smoothing, action detection, simulation or evaluation step, and before briefing an agent on one.
 ---
 
 # Method rules
@@ -33,7 +33,7 @@ Dating mark pixels from the video alone is not this comparison.
 - Two clay models behind one interface (`advance(T_canvas_tip | None, time_s)`, `height_map()`).
   **Physics is the default** (owner's decision); the height-map carve is the quick preview. If physics is
   slow or wrong, that is a problem to fix, not a reason to demote it.
-- Drive the clay from the trajectory's carving frames over the whole recording, never from stroke-detector
+- Drive the clay from the trajectory's carving frames over the whole recording, never from action-detector
   time windows, and along the path between frames so dropped frames do not leave holes.
 - The tip is a flat plate. Carving depth is a fixed cut depth while in contact (estimated height is too noisy).
 
@@ -41,7 +41,7 @@ Dating mark pixels from the video alone is not this comparison.
 
 - Fixed measures in `modules/pose/evaluate.py`, reported in full before and after every change, including
   what got worse.
-- Always split by clear strokes / strokes inside dropped-frame bursts, and by stroke start / whole stroke.
+- Always split by clear actions / actions inside dropped-frame bursts, and by action start / whole action.
   Averages hid both before.
 - A measure fitted to the marks is not an independent check; say so. Trial 3's mocap is the independent
   ground truth.

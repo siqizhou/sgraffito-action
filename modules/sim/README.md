@@ -17,7 +17,7 @@ If the estimate is right, the simulated grooves grow where and when the real one
 ## Run
 
 Once: `third_party/setup_sim.sh` (its own Python env with MuJoCo and Warp; under a minute, 0.5 GB).
-Before: `modules/pose/run_pose_pipeline.py` on the recording; the replay reads `pose/strokes.npz`,
+Before: `modules/pose/run_pose_pipeline.py` on the recording; the replay reads `pose/actions.npz`,
 `pose/trajectory_smoothed_all.npz` and `pose/cache/2_canvas.pkl` from the recording's folder.
 
     source third_party/env_sim.sh

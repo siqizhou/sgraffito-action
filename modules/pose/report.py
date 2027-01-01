@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 
 from data_parser.visualize import IMAGE_WIDTH, NO_DEPTH, RAMP, hex_rgb, ramp_lookup
-from strokes.dataset import canvas_state
+from actions.dataset import canvas_state
 
 from . import geometry as geo
 
@@ -24,7 +24,7 @@ CANVAS_COLOR = (255, 255, 255)
 # How things are drawn (choices of appearance, no effect on any result).
 TRAIL_FRAMES = 40                # the tip's path is drawn over this many past frames
 HEIGHT_IMAGE_SCALE = 2           # the height map is shown at this many pixels per map cell
-SLICE_MARGIN_MM, SLICE_PX_PER_MM = 10.0, 3     # per-stroke patches: clay shown around the stroke, and their scale
+SLICE_MARGIN_MM, SLICE_PX_PER_MM = 10.0, 3     # per-action patches: clay shown around the action, and their scale
 
 
 def _jpeg(rgb: np.ndarray, quality: int = 72) -> str:
@@ -79,8 +79,8 @@ def _series(values: np.ndarray, scale: float = 1.0, digits: int = 2) -> list:
     return [None if np.isnan(v) else round(float(v) * scale, digits) for v in values]
 
 
-def _height_image(height_mm: np.ndarray, strokes) -> tuple[str, float, float]:
-    """Front-view height map as a JPEG (light = low, dark = high), with stroke numbers; and the
+def _height_image(height_mm: np.ndarray, actions) -> tuple[str, float, float]:
+    """Front-view height map as a JPEG (light = low, dark = high), with action numbers; and the
     heights (mm) at the light and dark end of its colours."""
     scale = HEIGHT_IMAGE_SCALE
     lo, hi = (float(v) for v in np.nanpercentile(height_mm, [2, 98]))
@@ -89,9 +89,9 @@ def _height_image(height_mm: np.ndarray, strokes) -> tuple[str, float, float]:
     image[np.isnan(height_mm)] = hex_rgb(NO_DEPTH)
     image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST)
     rows = image.shape[0]
-    for stroke in strokes.strokes:
-        x, top = stroke.centre_mm[0], stroke.extent_mm[3]
-        label = str(stroke.index)
+    for action in actions.actions:
+        x, top = action.centre_mm[0], action.extent_mm[3]
+        label = str(action.index)
         width = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)[0][0]
         at = (int(x * scale - width / 2), int(rows - (top + 6) * scale))
         cv2.putText(image, label, at, cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 3, cv2.LINE_AA)
@@ -99,7 +99,7 @@ def _height_image(height_mm: np.ndarray, strokes) -> tuple[str, float, float]:
     return _jpeg(image, 88), lo, hi
 
 
-# Height relative to the clay around a stroke: blue = lower, orange = higher, grey = level.
+# Height relative to the clay around an action: blue = lower, orange = higher, grey = level.
 _BELOW, _LEVEL, _ABOVE = (37, 125, 224), (228, 228, 228), (244, 114, 48)
 _RELIEF_MM = 3.0
 
@@ -114,32 +114,32 @@ def _relief(height_mm: np.ndarray) -> np.ndarray:
     return image.astype(np.uint8)
 
 
-def _stroke_slices(canvas, strokes, depth) -> dict:
-    """One same-sized front-view patch per stroke: canvas before and after it, its mark pixels,
-    height before and after. The patch is the largest stroke plus SLICE_MARGIN_MM all round."""
+def _action_slices(canvas, actions, depth) -> dict:
+    """One same-sized front-view patch per action: canvas before and after it, its mark pixels,
+    height before and after. The patch is the largest action plus SLICE_MARGIN_MM all round."""
     margin_mm, px_per_mm = SLICE_MARGIN_MM, SLICE_PX_PER_MM
-    rows, cols = strokes.mark_mask.shape
+    rows, cols = actions.mark_mask.shape
     mm_per_px = canvas.width_m * 1e3 / cols
-    state = lambda done: canvas_state(strokes.clean_rgb, strokes.finished_rgb, strokes.stroke_map, done)
-    extents = np.array([s.extent_mm for s in strokes.strokes])
+    state = lambda done: canvas_state(actions.clean_rgb, actions.finished_rgb, actions.action_map, done)
+    extents = np.array([s.extent_mm for s in actions.actions])
     width = float((extents[:, 1] - extents[:, 0]).max() + 2 * margin_mm)
     height = float((extents[:, 3] - extents[:, 2]).max() + 2 * margin_mm)
     grow = lambda image: cv2.resize(image, None, fx=px_per_mm, fy=px_per_mm, interpolation=cv2.INTER_NEAREST)
     items = []
-    for stroke in strokes.strokes:
-        x0 = (stroke.extent_mm[0] + stroke.extent_mm[1] - width) / 2       # patch corner in canvas mm
-        y0 = (stroke.extent_mm[2] + stroke.extent_mm[3] - height) / 2
+    for action in actions.actions:
+        x0 = (action.extent_mm[0] + action.extent_mm[1] - width) / 2       # patch corner in canvas mm
+        y0 = (action.extent_mm[2] + action.extent_mm[3] - height) / 2
         c0, c1 = (int(round(v / mm_per_px)) for v in (x0, x0 + width))
         r0, r1 = (rows - int(round(v / mm_per_px)) for v in (y0 + height, y0))
         # Pad first so a patch that reaches past the canvas edge still has the full size.
         cut = lambda image, fill: cv2.copyMakeBorder(image, rows, rows, cols, cols, cv2.BORDER_CONSTANT,
                                                      value=fill)[r0 + rows:r1 + rows, c0 + cols:c1 + cols]
         marks = np.full((rows, cols, 3), 255, np.uint8)
-        marks[strokes.mark_mask] = (200, 200, 200)                          # other strokes, faint
-        marks[strokes.stroke_map == stroke.index] = (60, 60, 60)
+        marks[actions.mark_mask] = (200, 200, 200)                          # other actions, faint
+        marks[actions.action_map == action.index] = (60, 60, 60)
         items.append({"x0": round(x0, 1), "y0": round(y0, 1),
-                      "canvasBefore": _jpeg(grow(cut(state(stroke.index - 1), (128, 128, 128))), 85),
-                      "canvasAfter": _jpeg(grow(cut(state(stroke.index), (128, 128, 128))), 85),
+                      "canvasBefore": _jpeg(grow(cut(state(action.index - 1), (128, 128, 128))), 85),
+                      "canvasAfter": _jpeg(grow(cut(state(action.index), (128, 128, 128))), 85),
                       "marks": _png(grow(cut(marks, (255, 255, 255)))),
                       "before": _png(grow(_relief(cut(depth.height_clean_mm, np.nan)))),
                       "after": _png(grow(_relief(cut(depth.height_finished_mm, np.nan))))})
@@ -147,7 +147,7 @@ def _stroke_slices(canvas, strokes, depth) -> dict:
             "colors": ["#%02x%02x%02x" % c for c in (_BELOW, _LEVEL, _ABOVE)]}
 
 
-def pose_section(recording, canvas, tool, faces, estimates, trajectories, fp_result, mesh, strokes, depth,
+def pose_section(recording, canvas, tool, faces, estimates, trajectories, fp_result, mesh, actions, depth,
                  agreement, picks: list[int]) -> tuple[dict, list[str]]:
     """The page's `pose` data, and one annotated JPEG per frame index in `picks`.
     The other arguments are the results of the pipeline's stages (run_pose_pipeline.py);
@@ -178,7 +178,7 @@ def pose_section(recording, canvas, tool, faces, estimates, trajectories, fp_res
         disagreement = _series(np.linalg.norm(a.tip - b.tip, axis=1), 1e3)
 
     cal, cube = tool.tip_calibration, tool.cube
-    height_image, height_lo, height_hi = _height_image(depth.height_finished_mm, strokes)
+    height_image, height_lo, height_hi = _height_image(depth.height_finished_mm, actions)
     section = {
         "frames": n,
         "faces": [int(f) for f in faces],
@@ -198,14 +198,14 @@ def pose_section(recording, canvas, tool, faces, estimates, trajectories, fp_res
             "registrations": int(fp_result.registered.sum()),
             "registeredAt": [round(float(recording.times_s[i]), 2) for i in np.nonzero(fp_result.registered)[0]],
             "meshTriangles": len(mesh.faces)},
-        # Strokes as [first frame, last frame] among the paired frames.
-        "strokes": {"frames": [[s.start_frame, s.end_frame] for s in strokes.strokes],
+        # Actions as [first frame, last frame] among the paired frames.
+        "actions": {"frames": [[s.start_frame, s.end_frame] for s in actions.actions],
                     "cut": _series(depth.cut_mm), "floor": _series(depth.floor_mm, digits=1),
                     "surface": _series(depth.surface_mm, digits=1),
-                    "centre": [[round(v, 1) for v in s.centre_mm] for s in strokes.strokes],
-                    "extent": [[round(v, 1) for v in s.extent_mm] for s in strokes.strokes],
-                    "pixels": [s.pixels for s in strokes.strokes],
-                    "slices": _stroke_slices(canvas, strokes, depth),
+                    "centre": [[round(v, 1) for v in s.centre_mm] for s in actions.actions],
+                    "extent": [[round(v, 1) for v in s.extent_mm] for s in actions.actions],
+                    "pixels": [s.pixels for s in actions.actions],
+                    "slices": _action_slices(canvas, actions, depth),
                     "cutNoise": round(depth.cut_noise_mm, 1),
                     "clayThickness": round(depth.clay_thickness_mm, 1), "baseTilt": round(depth.base_tilt_deg, 1),
                     "heightImage": height_image, "heightLo": round(height_lo, 1), "heightHi": round(height_hi, 1),
@@ -215,8 +215,8 @@ def pose_section(recording, canvas, tool, faces, estimates, trajectories, fp_res
                     "maxApart": None if agreement is None else agreement.config.max_distance_mm,
                     "peak": None if agreement is None else _series(agreement.peak_mm, digits=1),
                     "maxPeak": None if agreement is None else agreement.config.max_peak_mm,
-                    "level": [int(v) for v in strokes.mark_level],
-                    "markPixels": strokes.mark_pixels,
-                    "drawingFrames": int((strokes.stroke_id > 0).sum())},
+                    "level": [int(v) for v in actions.mark_level],
+                    "markPixels": actions.mark_pixels,
+                    "drawingFrames": int((actions.action_id > 0).sum())},
     }
     return section, images

@@ -9,7 +9,7 @@ Outputs, next to the recording (every field, the canvas frame and the units: REA
     pose/trajectory_smoothed.npz      the trajectory to use: all estimators, smooth motion and the canvas combined
     pose/trajectory_smoothed_all.npz  the same for every frame the camera took, also the ones the recorder dropped
     pose/trajectory_<estimator>.npz   the tip per frame from one estimator alone
-    pose/strokes.npz                  per stroke: time span, position, cut depth; front-view maps of the canvas
+    pose/actions.npz                  per action: time span, position, cut depth; front-view maps of the canvas
     pose/cache/                       per-stage results (pose/cache.py); delete a file to redo that stage,
                                       or use --force to redo all of them
 
@@ -20,11 +20,11 @@ Stages:
     3 marker_cube      cube calibration and a marker-based tool pose per frame
     4 tool_model       tip + handle calibration, mesh for FoundationPose
     5 foundation_pose  a second tool pose per frame, from the FoundationPose network (needs the GPU)
-    6 strokes          strokes, from the marks appearing on the canvas, their depth, and when each mark
+    6 actions          actions, from the marks appearing on the canvas, their depth, and when each mark
                        pixel was carved (seen frame by frame, hand and tool masked by depth)
     7 trajectory       per estimator: tip refitted to the marks, tip in the canvas frame;
                        then one smoothed trajectory from all estimators (pose/smoother.py);
-                       then strokes.npz
+                       then actions.npz
     8 page             the HTML page
 
 Use --skip-foundation-pose to run the marker-only path (no GPU needed).
@@ -55,7 +55,7 @@ from pose.rgbd import RgbdRecording  # noqa: E402
 from pose.smoother import smooth  # noqa: E402
 from pose.tool_model import ToolModel, build_mesh, calibrate_tip, measure_handle, silhouette  # noqa: E402
 from pose.trajectory import build_trajectory, camera_timeline, on_timeline, smoothed_arrays  # noqa: E402
-from strokes import (align_tip, carving_times, detect_strokes, estimator_agreement, map_mm_per_px,  # noqa: E402
+from actions import (align_tip, carving_times, detect_actions, estimator_agreement, map_mm_per_px,  # noqa: E402
                      mark_distance, mark_points, measure_depth)
 
 
@@ -79,12 +79,12 @@ def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool =
     if use_foundation_pose:
         fp_result = stage_foundation_pose(recording, mesh, mesh_path, marker_poses, faces, cache, mesh_parts)
         estimates["foundation_pose"] = fp_result.T_cam_tool
-    strokes, depth, carved = stage_strokes(recording, canvas, cache)
-    trajectories = stage_trajectory(recording, canvas, tool, estimates, strokes, config, out)
-    stage_smoothed(recording, canvas, tool, trajectories, strokes, carved, out)
-    agreement = stage_strokes_file(recording, canvas, trajectories, strokes, depth, out)
+    actions, depth, carved = stage_actions(recording, canvas, cache)
+    trajectories = stage_trajectory(recording, canvas, tool, estimates, actions, config, out)
+    stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out)
+    agreement = stage_actions_file(recording, canvas, trajectories, actions, depth, out)
     return stage_page(recording_path, recording, canvas, tool, faces, estimates, trajectories, fp_result, mesh,
-                      strokes, depth, agreement, cache)
+                      actions, depth, agreement, cache)
 
 
 def stage_markers(recording, detector, cache) -> list:
@@ -172,65 +172,65 @@ def stage_foundation_pose(recording, mesh, mesh_path, marker_poses, faces, cache
     return result
 
 
-def stage_strokes(recording, canvas, cache):
-    """Stage 6: the strokes (`strokes.StrokeResult`), their depth (`strokes.StrokeDepth`), and when each
-    mark pixel was carved (`strokes.CarvingTimes`)."""
-    print("6 strokes")
+def stage_actions(recording, canvas, cache):
+    """Stage 6: the actions (`actions.ActionResult`), their depth (`actions.ActionDepth`), and when each
+    mark pixel was carved (`actions.CarvingTimes`)."""
+    print("6 actions")
 
     def compute():
-        """Find the strokes, then measure how deep each was cut."""
-        found = detect_strokes(recording, canvas)
+        """Find the actions, then measure how deep each was cut."""
+        found = detect_actions(recording, canvas)
         return found, measure_depth(recording, canvas, found)
 
-    strokes, depth = cache.get("6_strokes", compute)
-    print(f"  {len(strokes.strokes)} strokes from {strokes.mark_pixels} mark pixels, "
-          f"drawing in {int((strokes.stroke_id > 0).sum())}/{len(recording)} frames")
+    actions, depth = cache.get("6_actions", compute)
+    print(f"  {len(actions.actions)} actions from {actions.mark_pixels} mark pixels, "
+          f"drawing in {int((actions.action_id > 0).sum())}/{len(recording)} frames")
     print(f"  clay {depth.clay_thickness_mm:.1f} mm above the marker plane, cut depth "
           f"{np.nanmedian(depth.cut_mm):.1f} mm median (sensor noise {depth.cut_noise_mm:.1f} mm)")
-    carved = cache.get("6_carving_times", lambda: carving_times(recording, canvas, strokes))
+    carved = cache.get("6_carving_times", lambda: carving_times(recording, canvas, actions))
     width = np.concatenate([np.diff(interval, axis=1)[:, 0] for interval in carved.interval_s.values()])
     print(f"  carving times: hand and tool are above {carved.height_mm[0]:.0f} mm, pixels within "
           f"{carved.margin_mm:.0f} mm of them are hidden; a mark pixel goes from seen clean to seen marked in "
           f"{np.median(width):.2f} s (median), {np.percentile(width, 90):.2f} s (90th percentile)")
-    return strokes, depth, carved
+    return actions, depth, carved
 
 
-def stage_trajectory(recording, canvas, tool, estimates, strokes, config, out: Path) -> dict:
+def stage_trajectory(recording, canvas, tool, estimates, actions, config, out: Path) -> dict:
     """Stage 7, per estimator: writes trajectory_<estimator>.npz into `out` and returns the trajectories
     (`trajectory.Trajectory`). `estimates`: per estimator, (N, 4, 4) tool poses in the camera frame."""
     print("7 trajectory")
-    stroke_id, marks = strokes.stroke_id, mark_points(strokes, canvas)
+    action_id, marks = actions.action_id, mark_points(actions, canvas)
     trajectories = {}
     for name, T_cam_tool in estimates.items():
         # The tip of stage 4 only knows that the tip touches the surface. The marks say
         # where along the surface it was, so the tip is refitted to them, per estimator.
         T_canvas_tool = canvas.T_canvas_cam @ T_cam_tool
-        alignment = align_tip(T_canvas_tool, stroke_id, marks, tool.tip)
+        alignment = align_tip(T_canvas_tool, action_id, marks, tool.tip)
         trajectory = trajectories[name] = build_trajectory(T_canvas_tool, alignment.tip, recording.times_s,
                                                            recording.frame_numbers, config.tool.contact_band_m)
-        np.savez(out / f"trajectory_{name}.npz", **trajectory.as_arrays(), stroke=stroke_id,
-                 mark_distance_mm=mark_distance(trajectory.tip, stroke_id, marks),
+        np.savez(out / f"trajectory_{name}.npz", **trajectory.as_arrays(), action=action_id,
+                 mark_distance_mm=mark_distance(trajectory.tip, action_id, marks),
                  tip_in_tool_m=alignment.tip, tip_shift_mm=alignment.shift_mm)
         print(f"  {name}: tip in {int(trajectory.valid.sum())}/{len(recording)} frames, "
               f"{int(trajectory.contact.sum())} in contact -> trajectory_{name}.npz")
         print(f"    tip refitted to the marks: moved {np.round(alignment.shift_mm, 1)} mm in the tool frame, "
               f"path to marks {alignment.before_mm:.1f} -> {alignment.after_mm:.1f} mm (median, "
-              f"{alignment.frames} stroke frames)")
+              f"{alignment.frames} action frames)")
     return trajectories
 
 
-def stage_smoothed(recording, canvas, tool, trajectories, strokes, carved, out: Path) -> None:
+def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: Path) -> None:
     """Stage 7, all estimators together: one estimate from every estimator's tool pose, smooth motion, and
     the canvas as it was seen frame by frame (pose/smoother.py). It is made for every frame the camera took:
     the ones the recorder dropped have no pose measurement, but the tool moved and carved in them all the
     same. Writes trajectory_smoothed.npz and trajectory_smoothed_all.npz into `out`."""
-    n, marks = len(recording), mark_points(strokes, canvas)
+    n, marks = len(recording), mark_points(actions, canvas)
     times, numbers, recorded = camera_timeline(recording.times_s, recording.frame_numbers)
-    stroke_id = on_timeline(strokes.stroke_id, recorded, 0)
+    action_id = on_timeline(actions.action_id, recorded, 0)
     smoothed = smooth(times, {name: on_timeline(t.T_canvas_tool, recorded) for name, t in trajectories.items()},
-                      stroke_id, marks, carved.interval_s, tool.tip)
-    per_frame, once = smoothed_arrays(smoothed, times, numbers, recorded, stroke_id,
-                                      mark_distance(smoothed.tip_m, stroke_id, marks))
+                      action_id, marks, carved.interval_s, tool.tip)
+    per_frame, once = smoothed_arrays(smoothed, times, numbers, recorded, action_id,
+                                      mark_distance(smoothed.tip_m, action_id, marks))
     # Two files with the same fields: one row per recorded frame (row i = frame i of the recording, as every
     # other file of the pipeline), and one row per camera frame, dropped ones included (`observed` False).
     np.savez(out / "trajectory_smoothed.npz", **{name: values[recorded] for name, values in per_frame.items()}, **once)
@@ -245,16 +245,16 @@ def stage_smoothed(recording, canvas, tool, trajectories, strokes, carved, out: 
           + "-> trajectory_smoothed.npz, trajectory_smoothed_all.npz")
 
 
-def stage_strokes_file(recording, canvas, trajectories, strokes, depth, out: Path):
-    """Stage 7, per stroke: writes strokes.npz into `out`: one entry per stroke, and the front-view maps of
-    the canvas. Returns how well the estimators agree per stroke (`strokes.StrokeAgreement`), or None when
+def stage_actions_file(recording, canvas, trajectories, actions, depth, out: Path):
+    """Stage 7, per action: writes actions.npz into `out`: one entry per action, and the front-view maps of
+    the canvas. Returns how well the estimators agree per action (`actions.ActionAgreement`), or None when
     there is only one estimator and so nothing to compare."""
-    found = strokes.strokes
+    found = actions.actions
     tips = [trajectory.tip for trajectory in trajectories.values()]
-    agreement = estimator_agreement(strokes, tips[0], tips[-1]) if len(tips) == 2 else None
+    agreement = estimator_agreement(actions, tips[0], tips[-1]) if len(tips) == 2 else None
     unknown = np.full(len(found), np.nan)
     np.savez_compressed(
-        out / "strokes.npz",
+        out / "actions.npz",
         index=[s.index for s in found], start_frame=[s.start_frame for s in found],
         end_frame=[s.end_frame for s in found], start_s=[s.start_s for s in found], end_s=[s.end_s for s in found],
         centre_mm=[s.centre_mm for s in found], extent_mm=[s.extent_mm for s in found],
@@ -265,24 +265,24 @@ def stage_strokes_file(recording, canvas, trajectories, strokes, depth, out: Pat
         estimators_disagree=agreement.flagged if agreement else np.zeros(len(found), bool),
         # Maps are stored bottom row first, so index [y, x] counts from the canvas origin.
         height_clean_mm=np.flipud(depth.height_clean_mm), height_finished_mm=np.flipud(depth.height_finished_mm),
-        stroke_map=np.flipud(strokes.stroke_map),
-        canvas_clean_rgb=np.flipud(strokes.clean_rgb), canvas_finished_rgb=np.flipud(strokes.finished_rgb),
-        map_mm_per_px=map_mm_per_px(canvas, strokes.stroke_map.shape),
+        action_map=np.flipud(actions.action_map),
+        canvas_clean_rgb=np.flipud(actions.clean_rgb), canvas_finished_rgb=np.flipud(actions.finished_rgb),
+        map_mm_per_px=map_mm_per_px(canvas, actions.action_map.shape),
         canvas_size_mm=[canvas.width_m * 1e3, canvas.height_m * 1e3],
         base_below_surface_mm=canvas.marker_step_m * 1e3,
         T_cam_canvas=canvas.T_cam_canvas, camera_matrix=recording.K)
     if agreement:
-        print(f"  strokes.npz: estimators disagree on {int(agreement.flagged.sum())}/{len(found)} strokes")
+        print(f"  actions.npz: estimators disagree on {int(agreement.flagged.sum())}/{len(found)} actions")
     return agreement
 
 
-def stage_page(recording_path, recording, canvas, tool, faces, estimates, trajectories, fp_result, mesh, strokes,
+def stage_page(recording_path, recording, canvas, tool, faces, estimates, trajectories, fp_result, mesh, actions,
                depth, agreement, cache) -> Path:
     """Stage 8: write the HTML page next to the recording and return its path."""
     print("8 page")
     page = cache.get("0_overview", lambda: visualize.overview(recording_path))
     page["pose"], images = pose_section(recording, canvas, tool, faces, estimates, trajectories, fp_result, mesh,
-                                        strokes, depth, agreement, picks=[frame["i"] for frame in page["viewer"]])
+                                        actions, depth, agreement, picks=[frame["i"] for frame in page["viewer"]])
     for frame, image in zip(page["viewer"], images):
         frame["image"] = image  # the same frame, with the pipeline's overlays drawn on it
     path = visualize.write_page(page, Path(recording_path).with_suffix(".html"))

@@ -5,7 +5,7 @@ Everything here is expressed in the tool frame, which is the cube frame of
 
 Two things are measured from the recording, with the marker cube as the reference:
 
-* the tip - found from the fact that the tip touches the canvas during strokes.
+* the tip - found from the fact that the tip touches the canvas during actions.
   Each contact frame says "the tip lies on the canvas plane", and because the
   tool is held at varying angles those planes intersect in one point.
 * the red handle - a straight segment, measured from its color and depth.

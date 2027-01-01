@@ -19,13 +19,13 @@ stated is never overridden on the strength of results they have not seen.
    within their first hour and pass it on.
 4. **Show before and after** for every fix, on the same view and scale, with the real data next to the
    estimate or simulation.
-5. **Show every stroke**, not an average. Averages have hidden missed stroke starts and the strokes inside
-   dropped-frame bursts before. Split results by clear / burst strokes and by stroke start.
+5. **Show every action**, not an average. Averages have hidden missed action starts and the actions inside
+   dropped-frame bursts before. Split results by clear / burst actions and by action start.
 
 ## Standard views
 
-- **Per-stroke report**: `data/agent_results/report_current/make_report.py` (carving path on each mark, tip
-  height over time with frame gaps, table per stroke). Regenerate after every change to the estimate.
+- **Per-action report**: `data/agent_results/report_current/make_report.py` (carving path on each mark, tip
+  height over time with frame gaps, table per action). Regenerate after every change to the estimate.
 - **Replay**: `modules/sim/replay.py` (video | simulated clay rendered through the camera; `--clay heightfield` is quick).
 - **Render against video**: real canvas | rendered canvas | difference (missed contact, false contact).
 

@@ -27,12 +27,12 @@ What is known, each with its uncertainty (where each number comes from is in bra
                  starts and stops carving only now and then [how often: estimated from the recording]
     marks        every piece of every mark was carved: the carving path passes over it [same groove spread]
     canvas       the camera saw each piece of mark clean until one time and marked from another
-                 (strokes/timing.py) [no number of its own; pieces are one groove spread long]
+                 (actions/timing.py) [no number of its own; pieces are one groove spread long]
 
 The canvas the trajectory would carve is compared with the canvas the camera saw, both ways and frame by
 frame: a carved groove needs a mark under it that is not seen clean afterwards, and a mark needs a carved
 groove over it in the interval in which it appeared. That interval also says when carving happened, so the
-stroke detector's time windows are not needed (they are used only for strokes that have no marks).
+action detector's time windows are not needed (they are used only for actions that have no marks).
 
 How it is solved
     1  Motion + estimators only (Gauss-Newton on the GTSAM graph: solve a straight-line approximation of the
@@ -73,10 +73,10 @@ import numpy as np
 from gtsam import Pose3
 from scipy.spatial.transform import Rotation
 
-from strokes.grooves import mark_lines
+from actions.grooves import mark_lines
 
 from . import geometry as geo
-from .smoother_carving import carvers, carving_states, in_unmarked_stroke, make_clay, state_fits
+from .smoother_carving import carvers, carving_states, in_unmarked_action, make_clay, state_fits
 from .smoother_graph import CAUCHY, O, TILT, TIP, V, X, carving_graph, optimize, pose_graph, tip_of, tips
 
 
@@ -106,7 +106,7 @@ class Smoothed:
     noise: dict[str, np.ndarray]          # per estimator (2,): its measurement noise, rad and m
 
 
-def smooth(times: np.ndarray, measurements: dict[str, np.ndarray], stroke_id: np.ndarray,
+def smooth(times: np.ndarray, measurements: dict[str, np.ndarray], action_id: np.ndarray,
            marks: dict[int, np.ndarray], carved_s: dict[int, np.ndarray], tip_in_tool_m: np.ndarray,
            config: SmootherConfig | None = None) -> Smoothed:
     """Estimate the tool pose, the tip and the carving probability in every frame (see the module docstring).
@@ -114,11 +114,11 @@ def smooth(times: np.ndarray, measurements: dict[str, np.ndarray], stroke_id: np
     times          (N,) frame times, seconds
     measurements   per estimator, (N, 4, 4) tool poses in the canvas frame, NaN where missing. Any number of
                    estimators; the result is in the tool frame of the first one
-    stroke_id      (N,) the stroke whose mark is appearing in each frame, 0 if none. Only used for strokes
+    action_id      (N,) the action whose mark is appearing in each frame, 0 if none. Only used for actions
                    that are not in `marks`: there is no other hint of when they were carved
-    marks          per stroke, (n, 2) canvas positions of its mark pixels, millimetres
-    carved_s       per stroke, (n, 2) when each of those pixels was carved: the times it was last seen clean
-                   and first seen marked, seconds (strokes/timing.py)
+    marks          per action, (n, 2) canvas positions of its mark pixels, millimetres
+    carved_s       per action, (n, 2) when each of those pixels was carved: the times it was last seen clean
+                   and first seen marked, seconds (actions/timing.py)
     tip_in_tool_m  (3,) the tip in the tool frame, from the tool calibration
     """
     config = config or SmootherConfig()
@@ -126,7 +126,7 @@ def smooth(times: np.ndarray, measurements: dict[str, np.ndarray], stroke_id: np
     names, all_frames = list(measurements), len(times)
     measured = np.any([geo.has_pose(T) for T in measurements.values()], 0)
     span = slice(np.argmax(measured), all_frames - np.argmax(measured[::-1]))      # the frames that are estimated
-    times, stroke_id, measured = times[span], stroke_id[span], measured[span]
+    times, action_id, measured = times[span], action_id[span], measured[span]
     measurements = {name: T[span] for name, T in measurements.items()}
     n, tip0 = len(times), np.asarray(tip_in_tool_m, float)
 
@@ -148,7 +148,7 @@ def smooth(times: np.ndarray, measurements: dict[str, np.ndarray], stroke_id: np
     # 2. Carving: the tip point and the surface tilt join the unknowns; E and M passes.
     centre_xy = np.median([pose.transformFrom(tip0)[:2] for pose in free_pose], 0)   # the middle of the work area
     clay = make_clay(marks, grooves, carved_s, groove_sigma, centre_xy, config.cut_depth_m)
-    unmarked = in_unmarked_stroke(times, stroke_id, grooves)
+    unmarked = in_unmarked_action(times, action_id, grooves)
     values.insert(TIP, tip0)
     values.insert(TILT, np.zeros(2))
     base.add(gtsam.PriorFactorPoint3(TIP, tip0, gtsam.noiseModel.Isotropic.Sigma(3, config.tip_sigma_m)))

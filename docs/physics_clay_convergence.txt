@@ -1,10 +1,10 @@
 Physics clay model: what the groove depends on. Regenerate: ./sweep.sh logs/convergence.log <settings> ... (raw lines in logs/convergence.log)
 
-Test: one straight stroke, trial1's plate (2.7 x 1 mm) broadside, leaning back 10 degrees, tip 1 mm under the surface, so the
-plate's deeper edge is 1.09 mm down (= the depth a perfect cut leaves). Numbers are the mean section over the stroke without
+Test: one straight action, trial1's plate (2.7 x 1 mm) broadside, leaning back 10 degrees, tip 1 mm under the surface, so the
+plate's deeper edge is 1.09 mm down (= the depth a perfect cut leaves). Numbers are the mean section over the action without
 its first and last 8 mm. depth = deepest point of the section; width = at the untouched surface; ridge = height of the raised
 rim beside the groove; ridge area = raised cross-section (both sides); chips = share of the cut clay removed (pushed out of
-the window or above the headroom). GPU alone on the card (RTX 3080 laptop) for all rows. 32 mm stroke unless stated.
+the window or above the headroom). GPU alone on the card (RTX 3080 laptop) for all rows. 32 mm action unless stated.
 
                                         depth  width  ridge  ridge area  chips   s per m   note
                                          [mm]   [mm]   [mm]    [mm2]
@@ -27,7 +27,7 @@ the window or above the headroom). GPU alone on the card (RTX 3080 laptop) for a
  clay thickness simulated (chosen 3 mm)
   2 mm                                   1.06   2.97   0.52    0.81      33%        69
   5 mm                                   1.10   3.04   0.51    0.92      11%       145
- 64 mm stroke (steady state)
+ 64 mm action (steady state)
   chosen                                 1.10   3.02   0.57    0.98      41%       100
   window margin 3 mm (chosen 5)          1.09   2.77   0.92    1.57      18%        60
   window margin 8 mm                     1.09   2.96   0.61    1.02      41%       189
@@ -59,7 +59,7 @@ What this says
       but the ridges grow by 60%: not taken)
       0.5 mm cells instead of 0.25: +0.02 / -0.03 / +0.13 mm and the ridge area x 3, 13 times as fast
 
-Note: the chips column was measured before frozen heights were capped at the headroom (a few cells at a stroke's end held
+Note: the chips column was measured before frozen heights were capped at the headroom (a few cells at an action's end held
 more clay than fits under it); with the cap the chosen row reads 36% and nothing else in the row changes.
 Whole recordings (logs/full_runs.log; GPU alone): trial1 1.70 m of carving 170 s, trial2 3.67 m 358 s (98 s per metre).
 With another simulation on the card: 362 s and 635 s.

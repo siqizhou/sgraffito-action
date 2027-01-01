@@ -5,8 +5,8 @@ The tip path is the tool pose times one point fixed in the tool frame, the tip, 
 a few millimetres of error in that point move the whole path off its marks.
 
 So the tip is refitted here: the point of the tool frame whose path, while each
-stroke is drawn, lies on that stroke's marks and on the clay surface. Three numbers
-for the whole recording, fitted on all strokes at once; no stroke is moved on its own.
+action is drawn, lies on that action's marks and on the clay surface. Three numbers
+for the whole recording, fitted on all actions at once; no action is moved on its own.
 
 Each estimator gets its own tip, because each has its own small bias in where it
 puts the tool frame.
@@ -28,7 +28,7 @@ class AlignmentConfig:
     """Settings of the tip refit."""
     max_distance_mm: float = 8.0   # distances count up to this much, so stray frames do not steer the fit
     height_weight: float = 0.5     # weight of "the tip is on the surface" against "the tip is on its marks"
-    min_frames: int = 30           # with fewer stroke frames than this the tip is left as it is
+    min_frames: int = 30           # with fewer action frames than this the tip is left as it is
     restart_mm: float = 3.0        # the search also starts this far to each side of the first guess
 
 
@@ -39,40 +39,40 @@ class TipAlignment:
     shift_mm: np.ndarray           # (3,) how far it moved from the first guess, tool frame
     before_mm: float               # median distance from the path to its marks, with the first guess
     after_mm: float                # ...and with the refitted tip
-    frames: int                    # stroke frames the fit used
+    frames: int                    # action frames the fit used
 
 
-def mark_distance(tip: np.ndarray, stroke_id: np.ndarray, marks: dict[int, np.ndarray]) -> np.ndarray:
-    """Per frame: distance along the canvas from the tip to the marks of the stroke
-    being drawn, millimetres. NaN between strokes and where there is no tip.
-    `tip`: (N, 3) metres, canvas frame. `stroke_id`: (N,) stroke per frame, 0 = none.
-    `marks`: per stroke, its mark pixels in millimetres (`marks.mark_points`)."""
+def mark_distance(tip: np.ndarray, action_id: np.ndarray, marks: dict[int, np.ndarray]) -> np.ndarray:
+    """Per frame: distance along the canvas from the tip to the marks of the action
+    being drawn, millimetres. NaN between actions and where there is no tip.
+    `tip`: (N, 3) metres, canvas frame. `action_id`: (N,) action per frame, 0 = none.
+    `marks`: per action, its mark pixels in millimetres (`marks.mark_points`)."""
     distance = np.full(len(tip), np.nan)
     for index, points in marks.items():
-        frames = np.nonzero((stroke_id == index) & np.isfinite(tip[:, 0]))[0]
+        frames = np.nonzero((action_id == index) & np.isfinite(tip[:, 0]))[0]
         if len(frames) and len(points):
             distance[frames] = cKDTree(points).query(tip[frames, :2] * 1e3)[0]
     return distance
 
 
-def align_tip(T_canvas_tool: np.ndarray, stroke_id: np.ndarray, marks: dict[int, np.ndarray],
+def align_tip(T_canvas_tool: np.ndarray, action_id: np.ndarray, marks: dict[int, np.ndarray],
               tip: np.ndarray, config: AlignmentConfig | None = None) -> TipAlignment:
     """Refit the tip (see the module docstring). `T_canvas_tool`: (N, 4, 4) tool poses, NaN
-    where there is none. `stroke_id`, `marks`: as in `mark_distance`. `tip`: (3,) the first
+    where there is none. `action_id`, `marks`: as in `mark_distance`. `tip`: (3,) the first
     guess, metres, tool frame."""
     config = config or AlignmentConfig()
     valid = geo.has_pose(T_canvas_tool)
-    per_stroke = []
+    per_action = []
     for index, points in marks.items():
-        frames = valid & (stroke_id == index)
+        frames = valid & (action_id == index)
         if frames.sum() >= 3 and len(points) >= 3:
-            per_stroke.append((T_canvas_tool[frames], points, cKDTree(points)))
-    used = sum(len(poses) for poses, _, _ in per_stroke)
+            per_action.append((T_canvas_tool[frames], points, cKDTree(points)))
+    used = sum(len(poses) for poses, _, _ in per_action)
 
     def distances(candidate):
-        """Path to marks, marks to path, and tip height, over all strokes, in millimetres."""
+        """Path to marks, marks to path, and tip height, over all actions, in millimetres."""
         to_marks, to_path, height = [], [], []
-        for poses, points, tree in per_stroke:
+        for poses, points, tree in per_action:
             path = (poses[:, :3, :3] @ candidate + poses[:, :3, 3]) * 1e3
             to_marks.append(tree.query(path[:, :2])[0])
             to_path.append(cKDTree(path[:, :2]).query(points)[0])

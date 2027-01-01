@@ -10,14 +10,14 @@
               missed contact   a pixel is seen marked, and the render has not carved it by then
               false contact    a pixel is rendered carved, and it is seen clean afterwards
 
-Everything is on the grid of `StrokeResult.stroke_map` (row 0 = top of the canvas); times in seconds.
+Everything is on the grid of `ActionResult.action_map` (row 0 = top of the canvas); times in seconds.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-from .marks import StrokeConfig, StrokeResult, map_mm_per_px, mark_points
+from .marks import ActionConfig, ActionResult, map_mm_per_px, mark_points
 from .timing import CarvingTimes, widen
 
 STEP_MM = 0.25      # the swept plate is drawn as points this far apart: a quarter of a pixel
@@ -25,7 +25,7 @@ STEP_MM = 0.25      # the swept plate is drawn as points this far apart: a quart
 
 def plate_directions(T_canvas_tool: np.ndarray, tip_m: np.ndarray, carving: np.ndarray) -> np.ndarray:
     """Per frame, (n, 2) the direction of the plate's edge on the canvas. The plate is fixed in the tool and
-    held across the stroke; which direction of the tool frame that is, is measured: the direction in which
+    held across the action; which direction of the tool frame that is, is measured: the direction in which
     the tip moves while carving, seen from the tool (the main axis of those moves), turned into the canvas
     frame with each frame's pose and rotated a quarter turn in the canvas plane.
     `T_canvas_tool`: (n, 4, 4) and `tip_m`: (n, 3), NaN where unknown; `carving`: (n,) bool."""
@@ -60,21 +60,21 @@ def render(tip_xy_mm: np.ndarray, times: np.ndarray, carving: np.ndarray, plate:
     return carved
 
 
-def seen(strokes: StrokeResult, carved: CarvingTimes, canvas, width_mm: float,
-         config: StrokeConfig | None = None) -> tuple[np.ndarray, np.ndarray]:
+def seen(actions: ActionResult, carved: CarvingTimes, canvas, width_mm: float,
+         config: ActionConfig | None = None) -> tuple[np.ndarray, np.ndarray]:
     """The video: per pixel of the front view, the time it was last seen clean and the time it was first
     seen marked.
-        marks of a stroke   their interval from timing.py, widened by the tip's width (`timing.widen`)
+        marks of an action   their interval from timing.py, widened by the tip's width (`timing.widen`)
         other marks         fainter mark pixels, which timing.py does not date: not judged
         clay                clean for ever: (infinity, infinity)
         the canvas border   not judged: (minus infinity, infinity)"""
-    config = config or StrokeConfig()
-    clean, marked = np.full(strokes.stroke_map.shape, np.inf), np.full(strokes.stroke_map.shape, np.inf)
-    clean[strokes.mark_mask] = -np.inf
-    points = mark_points(strokes, canvas)
+    config = config or ActionConfig()
+    clean, marked = np.full(actions.action_map.shape, np.inf), np.full(actions.action_map.shape, np.inf)
+    clean[actions.mark_mask] = -np.inf
+    points = mark_points(actions, canvas)
     for index, interval in carved.interval_s.items():
         if len(interval):
-            clean[strokes.stroke_map == index], marked[strokes.stroke_map == index] = \
+            clean[actions.action_map == index], marked[actions.action_map == index] = \
                 widen(interval, points[index], width_mm).T
     border = int(round(config.border_mm / config.mm_per_px))
     inside = np.zeros(clean.shape, bool)
@@ -89,8 +89,8 @@ def residual(carved_s: np.ndarray, clean_s: np.ndarray, marked_s: np.ndarray) ->
     return marked_s < carved_s, carved_s < clean_s
 
 
-def pixel_mm(strokes: StrokeResult, canvas) -> np.ndarray:
+def pixel_mm(actions: ActionResult, canvas) -> np.ndarray:
     """(rows, columns, 2) canvas position of every pixel of the front view, millimetres."""
-    rows, columns = strokes.stroke_map.shape
-    mm_x, mm_y = map_mm_per_px(canvas, strokes.stroke_map.shape)
+    rows, columns = actions.action_map.shape
+    mm_x, mm_y = map_mm_per_px(canvas, actions.action_map.shape)
     return np.stack(np.broadcast_arrays(np.arange(columns) * mm_x, (rows - 1 - np.arange(rows))[:, None] * mm_y), 2)

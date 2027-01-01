@@ -17,5 +17,5 @@
     report.py              stage 8: the pose part of the HTML page
     evaluate.py            the smoother's fixed check against the marks
 
-Stage 6 (strokes) is the package `strokes`. README.md has the same list and how to run.
+Stage 6 (actions) is the package `actions`. README.md has the same list and how to run.
 """

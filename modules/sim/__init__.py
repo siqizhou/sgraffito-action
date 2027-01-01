@@ -8,5 +8,5 @@
     scene.py          MuJoCo scene: board, clay surface, tool and the recording's camera
 
 Needs its own Python env (third_party/setup_sim.sh) and the results of modules/pose/run_pose_pipeline.py
-(strokes.npz, trajectory_smoothed_all.npz and the cached canvas). How to run: README.md.
+(actions.npz, trajectory_smoothed_all.npz and the cached canvas). How to run: README.md.
 """

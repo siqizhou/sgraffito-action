@@ -1,7 +1,7 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-01 22:30 (machine clock)
+Last updated: 2027-01-02 00:20 (machine clock)
 
 GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator, working without the
@@ -10,18 +10,10 @@ GOAL RIGHT NOW
   (SAM masks, model of the mount) -> 4 render-and-compare only if needed. In parallel: a simulated replay with two
   clay models behind one interface (heightfield carve and physics), physics preferred.
 
-RUNNING (three clean-up agents, started 2027-01-01 22:25 machine clock; they die with the session; brief: todo.txt 15 and 17)
-  Code clean-up round 2, one area each, no commit, results must stay identical to HEAD 391f17c:
-    pose stages        modules/pose/ except smoother*.py and evaluate.py; modules/data_parser/; READMEs
-                       works in /home/siqizhou/second_ssd/cleanup2/pose_stages/, keeps data/agent_results/cleanup2_pose/
-    smoother + strokes modules/pose/{smoother,smoother_graph,evaluate}.py, modules/strokes/; README
-                       works in /home/siqizhou/second_ssd/cleanup2/smoother/, keeps data/agent_results/cleanup2_smoother/
-    sim                modules/sim/, setup.sh, third_party/setup_sim.sh (drop Newton, retest); README
-                       works in /home/siqizhou/second_ssd/cleanup2/sim/, keeps data/agent_results/cleanup2_sim/
-  Reference outputs for the identical check: data/agent_results/before_cleanup2/ (pose/ of both trials, HTML,
-  evaluate_trial{1,2}.txt). When one reports: run the comparison myself, then commit its area separately, push.
-  If the session died: `git status` shows their partial edits; nothing of it is verified; rerun from todo 17.
-  Agents 12, 13, 14 finished earlier this evening; all three checked, shown, committed, pushed.
+RUNNING
+  Nothing is running. Clean-up round 2 is committed (b3efa3a, e9e32e4, 34be70a). The rename to "action" is
+  applied to the code and notes; its check on both trials was running when this was written (see findings, last
+  entry, and `git log` for whether it was committed). Working copies: /home/siqizhou/second_ssd/cleanup2/ (can go).
   Dates: findings entries marked "2027-01-02" were written the same evening (machine clock 2027-01-01).
   Scratch root of this session: /tmp/claude-1000/s/590811535916/scratchpad/ (old: .../469672022826/scratchpad/,
   holds the only Python with matplotlib + OpenCV + SciPy together, agent_mpm/env, used by the physics figures).
@@ -49,9 +41,9 @@ RUNNING (three clean-up agents, started 2027-01-01 22:25 machine clock; they die
   pip install mujoco PyOpenGL glfw).
   When one reports: write its conclusion to findings.txt, then act on it. If the session died, rerun the brief.
 
-KNOWN PROBLEM being worked on: the simulated replay misses real contacts (findings.txt, last entries): stroke
-  starts are lost because contact is only allowed inside the late stroke windows; the surface is not z = 0; the
-  burst strokes are poorly estimated. The smoother agent (9) has this as a requirement.
+KNOWN PROBLEM being worked on: the simulated replay misses real contacts (findings.txt, last entries): action
+  starts are lost because contact is only allowed inside the late action windows; the surface is not z = 0; the
+  burst actions are poorly estimated. The smoother agent (9) has this as a requirement.
 
 ESTIMATOR STRUCTURE (owner, 2027-01-01): rendering is the refinement step. Trajectory -> simulated canvas ->
   compare with the real canvas both ways -> residuals -> solve again with pose measurements and motion prior.
@@ -64,27 +56,26 @@ WORKING RULE (owner, 2027-01-01): self-optimise towards a clean, reusable pipeli
 HALF DONE
   Nothing half done on the smoother: the GTSAM smoother is in modules/pose/smoother.py and stage 7, checked equal
     to the agent's result on both trials (findings.txt, last entry). Remaining for it: clean-up (shorten, add
-    evaluate.py), the too-small tip uncertainty, and the upstream tracking fix for the burst strokes.
+    evaluate.py), the too-small tip uncertainty, and the upstream tracking fix for the burst actions.
   3D simulated replay: still outside the repo (data/agent_results/sim/; sim_replay_track.py takes TRACK=<npz>).
     Videos from the new smoother: data/agent_results/gtsam/sim_replay_trial{1,2}.mp4.
   Trial3 cannot run through the pipeline yet: no ArUco cube on the tool, no mesh of the star mount. The two
   recordings share one folder, and the pipeline writes to <recording folder>/pose/, so they would collide.
 
 CODE STATE (branch pose-pipeline; see `git log`: the work below was committed on 2027-01-01, not pushed)
-  modules/strokes/alignment.py   new: tip point refitted to the marks; mark positions and distances
+  modules/actions/alignment.py   new: tip point refitted to the marks; mark positions and distances
   modules/pose/smoother.py       new: GTSAM factor-graph smoother (pose + velocity per frame, tip, surface tilt,
                                  carving probability; canvas compared both ways)
   modules/pose/replay.py         new: side-by-side replay video, real time
   modules/pose/run_pose_pipeline.py  stage 7: tip refit per estimator, then smoother -> pose/trajectory_smoothed.npz
   modules/pose/report.py         overlay draws the refitted tip
-  modules/strokes/dataset.py, __init__.py   mark_distance_mm field, docstring
+  modules/actions/dataset.py, __init__.py   mark_distance_mm field, docstring
   docs/todo.txt, docs/findings.txt, docs/status.txt, .claude/skills/keep-notes/
   .gitignore: .claude/ is ignored except .claude/skills/, so the keep-notes skill is tracked (owner agreed)
   Outside the repo: `ezc3d` and `gtsam` (4.3.0, with pytest, pluggy, iniconfig) were pip-installed into the
   fpose conda env. setup.sh does not install them yet.
 
 NEXT STEPS
-  0. After clean-up round 2 is committed: rename stroke -> action everywhere (owner; todo item 18).
   1. Physics clay: end mounds (chip / fracture rule), groove width against the real core; drop Newton from
      third_party/setup_sim.sh (unused now) and retest the script.
   2. Render-vs-video as a term in the estimator (owner required it; only the measure exists). First make the
@@ -108,6 +99,9 @@ HOW TO RUN
   `nvidiareloadnvm` alias brings it back (needs their password).
 
 WAITING ON THE OWNER
+  - docs/idea_development/main.tex, data-format appendix: the owner reviews the "Files" part before the loading
+    and fields parts are rewritten. RULE (owner): "my own words are precious dont overwrite" - only agent-written
+    text or placeholders may be replaced there; backups in the scratch folder (main_before_*.tex).
   - docs/idea_development/ (main.tex and outputs) has uncommitted changes that are not mine; left alone.
   - Where trial3's two recordings should live (one folder each?).
   - What stalls the recorder every 30 s (needs a look at the recording setup).

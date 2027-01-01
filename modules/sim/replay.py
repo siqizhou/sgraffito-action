@@ -77,11 +77,11 @@ def replay(recording_path: str, clay: str = "physics", out: str | None = None, s
     folder = Path(recording_path).parent / "pose"
     out = Path(out or folder / f"replay_{clay}.mp4")
     recording, cache = RgbdRecording(recording_path), StageCache(recording_path)
-    canvas, strokes = cache.load("2_canvas"), np.load(folder / "strokes.npz")
+    canvas, actions = cache.load("2_canvas"), np.load(folder / "actions.npz")
     # One row per frame the camera took, also the ones the recorder dropped (`observed` False, `frame_index` -1).
     track = np.load(folder / "trajectory_smoothed_all.npz")
     rows = range(*np.searchsorted(track["time_s"], seconds or (0, np.inf)))
-    measured = measure(recording, canvas, track, strokes)
+    measured = measure(recording, canvas, track, actions)
     plate, cut_depth_m, length_m = measured["plate"], measured["cut_depth_m"], float(track["tool_length_m"])
     path = carving_path(track, cut_depth_m)[rows.start:rows.stop]
     dropped = ~track["observed"][rows.start:rows.stop]

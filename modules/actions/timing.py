@@ -3,7 +3,7 @@
 In every frame each mark pixel of the front view is in one of three states:
 
     hidden   the hand or the tool is in front of it, or near enough to change how it looks
-    clean    seen, and it looks like the clay did before the first stroke
+    clean    seen, and it looks like the clay did before the first action
     marked   seen, and it is darker than that clay, as marks are
 
 The tip carved a pixel after the last frame in which it was seen clean and before the first frame in
@@ -19,7 +19,7 @@ never gets a mark, every "marked" look is a mistake, and the margin is the dista
 which such mistakes have become rare (`TimingConfig.false_marked`).
 
 "Darker" is against the clay around the pixel (`marks._darkness`), because the camera changes its exposure
-when the hand comes into view; the strip next to the hand (`StrokeConfig.cover_margin_mm`) is left out of
+when the hand comes into view; the strip next to the hand (`ActionConfig.cover_margin_mm`) is left out of
 "around", or the bright skin would make the clay beside it look dark.
 
 The dark tip of the tool looks like a mark, so an interval can close a moment before the tip is there.
@@ -37,12 +37,12 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from .depth import height_map
-from .marks import StrokeConfig, StrokeResult, _darkness, front_view_homography
+from .marks import ActionConfig, ActionResult, _darkness, front_view_homography
 
 
 @dataclass
 class TimingConfig:
-    """Settings of the carving times. The mark detector's own settings (marks.StrokeConfig) are reused
+    """Settings of the carving times. The mark detector's own settings (marks.ActionConfig) are reused
     for what a mark looks like: front-view scale, surround, reference frames, mark_sigmas, cover_margin_mm."""
     clay_percentiles: tuple[float, float] = (95.0, 99.9)   # `low`, `high`: clean clay reads lower this often
     false_marked: float = 0.01     # pixels are used where clean clay looks marked less often than this
@@ -51,7 +51,7 @@ class TimingConfig:
 @dataclass
 class CarvingTimes:
     """The result of `carving_times`."""
-    interval_s: dict[int, np.ndarray]   # per stroke, (n, 2): last seen clean, first seen marked; rows as `mark_points`
+    interval_s: dict[int, np.ndarray]   # per action, (n, 2): last seen clean, first seen marked; rows as `mark_points`
     margin_mm: float                    # pixels this close to the hand or tool count as hidden
     height_mm: tuple[float, float]      # `low`, `high` above the canvas plane
     false_marked: np.ndarray            # (d,) share of clean clay that looks marked, d mm from the hand or tool
@@ -98,12 +98,12 @@ def widen(interval_s: np.ndarray, points: np.ndarray, radius: float) -> np.ndarr
     return np.array([[interval_s[members, 0].min(), interval_s[members, 1].max()] for members in near])
 
 
-def carving_times(recording, canvas, strokes: StrokeResult, config: TimingConfig | None = None,
-                  marks: StrokeConfig | None = None) -> CarvingTimes:
-    """The interval in which each mark pixel of each stroke was carved (see the module docstring)."""
-    config, marks = config or TimingConfig(), marks or StrokeConfig()
+def carving_times(recording, canvas, actions: ActionResult, config: TimingConfig | None = None,
+                  marks: ActionConfig | None = None) -> CarvingTimes:
+    """The interval in which each mark pixel of each action was carved (see the module docstring)."""
+    config, marks = config or TimingConfig(), marks or ActionConfig()
     n, k, px = len(recording), marks.reference_frames, 1 / marks.mm_per_px
-    homography, size = front_view_homography(canvas, recording.K, marks.mm_per_px, strokes.mark_mask.shape[::-1])
+    homography, size = front_view_homography(canvas, recording.K, marks.mm_per_px, actions.mark_mask.shape[::-1])
     view = lambda i: front_view(recording, i, canvas, homography, size)
     surround = marks.surround_mm * px
 
@@ -115,9 +115,9 @@ def carving_times(recording, canvas, strokes: StrokeResult, config: TimingConfig
     border = int(round(marks.border_mm * px))
     low, high = np.nanpercentile(np.stack(height)[:, border:-border, border:-border], config.clay_percentiles)
 
-    rows, cols = np.nonzero(strokes.stroke_map > 0)
+    rows, cols = np.nonzero(actions.action_map > 0)
     side = 2 * int(round(surround)) + 1
-    clay = cv2.dilate(strokes.mark_mask.astype(np.uint8), np.ones((side, side), np.uint8)) == 0   # never gets a mark
+    clay = cv2.dilate(actions.mark_mask.astype(np.uint8), np.ones((side, side), np.uint8)) == 0   # never gets a mark
     clay[:border] = clay[-border:] = clay[:, :border] = clay[:, -border:] = False
     reach = int(np.hypot(*size)) + 1
     looks, mistakes = np.zeros(reach), np.zeros(reach)                  # of clean clay, per mm from the hand or tool
@@ -141,6 +141,6 @@ def carving_times(recording, canvas, strokes: StrokeResult, config: TimingConfig
     clean_frame, marked_frame = change_interval(state)
     times = recording.times_s
     interval = np.stack([times[np.maximum(clean_frame, 0)], times[np.minimum(marked_frame, n - 1)]], 1)
-    stroke = strokes.stroke_map[rows, cols]
-    return CarvingTimes({s.index: interval[stroke == s.index] for s in strokes.strokes}, margin,
+    action = actions.action_map[rows, cols]
+    return CarvingTimes({s.index: interval[action == s.index] for s in actions.actions}, margin,
                         (float(low), float(high)), rate)

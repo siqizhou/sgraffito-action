@@ -60,7 +60,7 @@ def camera_timeline(time_s: np.ndarray, frame_number: np.ndarray) -> tuple[np.nd
 
 def on_timeline(values: np.ndarray, recorded: np.ndarray, fill: float = np.nan) -> np.ndarray:
     """Per-frame `values` (N, ...) of the recorded frames, put on the camera's timeline (M, ...): `fill` in
-    the dropped frames. For whole numbers (a stroke number per frame), a dropped frame gets the value of the
+    the dropped frames. For whole numbers (an action number per frame), a dropped frame gets the value of the
     recorded frames before and after it if they agree, else `fill`."""
     out = np.full((len(recorded),) + values.shape[1:], fill, values.dtype)
     out[recorded] = values
@@ -135,10 +135,10 @@ def build_trajectory(T_canvas_tool: np.ndarray, tip_in_tool: np.ndarray, time_s:
 
 
 def smoothed_arrays(smoothed, time_s: np.ndarray, frame_number: np.ndarray, recorded: np.ndarray,
-                    stroke: np.ndarray, mark_distance_mm: np.ndarray) -> tuple[dict, dict]:
+                    action: np.ndarray, mark_distance_mm: np.ndarray) -> tuple[dict, dict]:
     """The fields of trajectory_smoothed[_all].npz from the smoother's result (`smoother.Smoothed`), which has
-    one row per camera frame (M of them, see `camera_timeline`). `stroke` (M,): the stroke being drawn, 0 = none;
-    `mark_distance_mm` (M,): how far the tip is from that stroke's marks.
+    one row per camera frame (M of them, see `camera_timeline`). `action` (M,): the action being drawn, 0 = none;
+    `mark_distance_mm` (M,): how far the tip is from that action's marks.
     Returns (fields with one row per frame, fields that hold once for the recording)."""
     T_canvas_tip, quaternion = tip_poses(smoothed.T_canvas_tool, smoothed.tip_in_tool_m)
     known = geo.has_pose(smoothed.T_canvas_tool)          # frames between the first and last pose measurement
@@ -146,7 +146,7 @@ def smoothed_arrays(smoothed, time_s: np.ndarray, frame_number: np.ndarray, reco
     tip_sigma[known] = np.sqrt(np.linalg.eigvalsh(smoothed.tip_cov[known])[:, -1])      # largest axis, 1 sigma
     per_frame = dict(time_s=time_s, frame_number=frame_number, observed=recorded,
                      T_canvas_tip=T_canvas_tip, tip_m=smoothed.tip_m, tip_quat_xyzw=quaternion, tip_sigma_m=tip_sigma,
-                     tip_cov=smoothed.tip_cov, contact_probability=smoothed.contact, stroke=stroke,
+                     tip_cov=smoothed.tip_cov, contact_probability=smoothed.contact, action=action,
                      mark_distance_mm=mark_distance_mm, T_canvas_tool=smoothed.T_canvas_tool,
                      **{f"weight_{name}": weight for name, weight in smoothed.weights.items()})
     once = dict(tip_in_tool_m=smoothed.tip_in_tool_m, tool_length_m=np.linalg.norm(smoothed.tip_in_tool_m),

@@ -14,7 +14,7 @@ not compromise performance" and "a code base I can easily navigate and understan
 - **One job per file and per function**, named for what it does. One entry point per task. `run_pose_pipeline.py`
   reads as a table of contents: one function per stage.
 - **No redundancy.** Before writing a helper, look in `modules/pose/geometry.py`, `rgbd.py`, `cache.py` and
-  `modules/strokes/`. If two places need the same thing, it gets one home.
+  `modules/actions/`. If two places need the same thing, it gets one home.
 - **A docstring on every module, class and function**, in plain language: what it does, what goes in and
   out with units and frames (canvas frame: x, y along the canvas, z out of the clay; metres, radians, seconds).
   Explain a term the first time it appears. No jargon a junior researcher would have to look up.
@@ -30,7 +30,7 @@ not compromise performance" and "a code base I can easily navigate and understan
 
 Before touching anything, save the current outputs of both trials as the reference. After:
 
-1. Rerun the pipeline on both trials; `strokes.npz` and every `trajectory_*.npz` must be byte-identical
+1. Rerun the pipeline on both trials; `actions.npz` and every `trajectory_*.npz` must be byte-identical
    (`cmp`) to the reference. Stage caches, the HTML page and `replay.mp4` too if their code was touched.
 2. `modules/pose/evaluate.py` must print the same numbers.
 3. Run time must be no worse (same machine load, before and after interleaved).
@@ -41,5 +41,5 @@ shown to the owner (show-results skill), in a separate commit.
 
 ## Several agents at once
 
-Give each agent its own files (pose stages / smoother and strokes / sim) so none edits another's. Agents do
+Give each agent its own files (pose stages / smoother and actions / sim) so none edits another's. Agents do
 not commit; verify their work with the check above, then commit each area separately.

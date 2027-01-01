@@ -13,7 +13,7 @@ An agent knows only what the brief says, and its report is a claim until checked
 2. **The goal, and what was already measured or ruled out**, with numbers and file paths.
 3. **The owner's rules**, by pointing at the skills: method-rules (one clean method, no tuning, no tool
    markers, rendering as the signal), clean-code (concise, docstrings a junior can read, no redundancy),
-   show-results (figures saved, looked at, before and after, per stroke).
+   show-results (figures saved, looked at, before and after, per action).
 4. **Scope**: exactly which files it may edit, which it must not (other agents' files, `docs/`), where scratch
    goes (`/tmp/claude-1000/.../scratchpad/<agent>/`) and where kept results go (`data/agent_results/<task>/`).
    No commit, no push, no stash.

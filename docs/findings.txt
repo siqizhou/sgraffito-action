@@ -11,7 +11,7 @@ what it means. Open tasks are in todo.txt.
 2027-01-01  Tip position against the carved marks
   Found:  the tip from stage 4 only knows the tip touches the surface, so it can sit off the marks sideways.
           Refitting the tip point to the marks (3 numbers per estimator): FoundationPose 3.2 -> 0.6 mm (trial1),
-          1.1 -> 0.6 mm (trial2); markers 2.7 -> 2.5 and 2.1 -> 1.9 mm. Held-out strokes ~0.9 mm.
+          1.1 -> 0.6 mm (trial2); markers 2.7 -> 2.5 and 2.1 -> 1.9 mm. Held-out actions ~0.9 mm.
   Also:   depth on the flat clay has 5-10 mm low-frequency error, so the measured cut depth (~1 mm) is at the
           noise floor.
 
@@ -22,19 +22,19 @@ what it means. Open tasks are in todo.txt.
           - constant offset between the two tool frames: < 1 mm, 0.75-1.65 deg (1.65 deg is ~5 mm at the tip)
           - tip noise is rotation noise times the 180 mm lever arm, for both
           - the canvas plane is tilted ~1.5 mm per 100 mm in trial1, so "z = 0 is contact" is uneven
-          - stroke windows start late: the tip is on the mark 22-27 frames before the detected start
+          - action windows start late: the tip is on the mark 22-27 frames before the detected start
           - hand speed: 99th percentile 0.27 m/s; fitted motion noise ~0.15 m/s^2 and ~0.8 rad/s^2 per sqrt(Hz)
   Means:  smoother.py now uses the measured motion and contact values (peak tip speed 1.7 -> 0.5 m/s in trial2).
 
-2027-01-01  Why the estimate is bad in some strokes, and why the replay sped up there
+2027-01-01  Why the estimate is bad in some actions, and why the replay sped up there
   Found:  the recordings are missing ~27% of their frames, in bursts of 14.2 s that start every 30.0 s. The
           camera's frame counter keeps counting, so the computer lost them; timestamps are correct; the images
           are fine. Hand speed is the same inside the bursts.
           FoundationPose refines the previous frame's pose; across a gap the tool has moved 6.5 mm (median),
           25 mm (90th percentile), up to 143 mm, and tracking is lost. Over 10 mm from the marks: 37% / 27% of
-          stroke frames inside bursts (trial1 / trial2) against 1.5% outside. 9 of 13 and 18 of 22
+          action frames inside bursts (trial1 / trial2) against 1.5% outside. 9 of 13 and 18 of 22
           re-registrations are inside bursts.
-  Means:  this is the cause of "estimators disagree on 9/18 strokes" (strokes 6-9 and 14-17 are in the bursts).
+  Means:  this is the cause of "estimators disagree on 9/18 strokes" (actions 6-9 and 14-17 are in the bursts).
           The recorder needs fixing for new data. Videos and datasets must use real timestamps.
   Open:   why the marker estimate is also worse inside bursts; what stalls the recorder.
 
@@ -79,11 +79,11 @@ what it means. Open tasks are in todo.txt.
 2027-01-01  Working rule for all tasks
   Decided (owner): the tasks should optimise themselves towards a clean, reusable pipeline that needs no
           case-by-case tuning.
-  Means:  - one configuration for every recording; no per-recording, per-stroke or per-estimator hand-set numbers
+  Means:  - one configuration for every recording; no per-recording, per-action or per-estimator hand-set numbers
           - every number is estimated from the recording by a stated procedure, or is a physical quantity with a
             reason, or is a solver setting; its sensitivity (half / double) is reported
           - each piece is improved against a fixed evaluation that is built first and not weakened afterwards:
-            held-out strokes, both trials with the same settings, inside and outside the dropped-frame bursts
+            held-out actions, both trials with the same settings, inside and outside the dropped-frame bursts
           - a special case is a sign of a modelling error; fix the model
           - nothing may assume the tool carries ArUco markers
           All running agents were told this.
@@ -95,15 +95,15 @@ what it means. Open tasks are in todo.txt.
           percentile 8.8 mm (3.2) and 78 contact frames over 10 mm (5); peak tip speed 0.29 m/s (0.53).
           The tip offset crept from 33 to 45 mm over 10 outer loops without settling: alternating between
           "nearest mark" and "solve" slides. About 4 minutes per recording.
-          With a third of the strokes' marks withheld: those strokes 0.66 mm median, 3.8 mm 90th percentile.
+          With a third of the actions' marks withheld: those actions 0.66 mm median, 3.8 mm 90th percentile.
   Means:  not yet better than the current smoother; handed to an agent to optimise against a fixed evaluation.
-  Update: after 10 outer loops the strokes inside the dropped-frame bursts are good (max 0.5-6 mm from the
-          marks, better than the current smoother there). The frames over 10 mm are in strokes 1-3 (max 12-22 mm);
+  Update: after 10 outer loops the actions inside the dropped-frame bursts are good (max 0.5-6 mm from the
+          marks, better than the current smoother there). The frames over 10 mm are in actions 1-3 (max 12-22 mm);
           cause not yet known. The tip offset was still creeping ~0.2 mm per loop.
 
 2027-01-01  Render-and-compare: the rendered tool against the observed frame (agent; CPU renderer, both trials)
   Asked:  can the mismatch between a rendered tool and the real frame detect wrong poses, measure pose, and work
-          without markers; can the growth of the mark over time locate the tip along the stroke.
+          without markers; can the growth of the mark over time locate the tip along the action.
   Found:  - As a detector of gross failures it is very good and needs no markers. Best residual: the share of
             rendered tool pixels whose observed depth is within 4 mm of the render. AUC 0.999 on 2,656 good and 79
             bad poses; catches ~100% of errors of 10 mm or more, almost none under 3 mm.
@@ -120,8 +120,8 @@ what it means. Open tasks are in todo.txt.
             10-20 mm at the tip, 6-10 deg.
           - Depth on the clay is worse than assumed: 23-32% invalid, 12-15 mm noise per pixel, error not static.
             Depth cannot measure tip height above the clay.
-          - Mark growth over time locates the tip along the stroke only to 3-6 mm outside the dropped-frame bursts
-            and 7-10 mm inside, with an offset that differs per stroke (5-64 mm) and only while the tip advances.
+          - Mark growth over time locates the tip along the action only to 3-6 mm outside the dropped-frame bursts
+            and 7-10 mm inside, with an offset that differs per action (5-64 mm) and only while the tip advances.
   Means:  - use it as the failure check for every pose source (replaces the marker-drift rule, so it works
             without markers), with the self-derived threshold; flagged poses get no weight in the smoother
           - report it as a health check for gross errors, not as an accuracy figure below ~5 mm
@@ -140,15 +140,15 @@ what it means. Open tasks are in todo.txt.
           "tool away or pose not trusted", and height_map() -> (height, cell size, origin). The renderer and the
           comparison with the marks use only the height map; checked with a stand-in model.
   Found:  - rendered camera matches the real one: 0.1-0.2 px at known 3D points, 0.04 px on the clay
-          - carving from the estimated tip height alone fails: only 8 of 18 strokes carve in trial1 (17 of 20 in
+          - carving from the estimated tip height alone fails: only 8 of 18 actions carve in trial1 (17 of 20 in
             trial2), and it also carves 930-1,090 mm^2 where nothing was drawn
           - after levelling the surface to the tip height at contact frames (a plane, 3 numbers, from the
-            recording) every stroke carves: 18/18 and 20/20. The fitted plane tilts 0.8 and -1.5 mm per 100 mm in
+            recording) every action carves: 18/18 and 20/20. The fitted plane tilts 0.8 and -1.5 mm per 100 mm in
             trial1; 0.6-0.7 mm rms remains.
           - against the detected marks (levelled): 75% / 82% of the simulated groove within 2 mm of a mark, 55% /
             77% of the marks within 2 mm of a simulated groove (trial1 / trial2). Simulated width 4.4 / 5.1 mm
-            against detected 3.9 / 4.7 mm. Strokes with uncertain frames (mostly in the dropped-frame bursts) are
-            much worse. Simulated grooves are shorter than the marks: stroke ends are missing.
+            against detected 3.9 / 4.7 mm. Actions with uncertain frames (mostly in the dropped-frame bursts) are
+            much worse. Simulated grooves are shorter than the marks: action ends are missing.
           - a tip 1 mm too high loses most of the groove (ball tip: ~1.3 mm of width per mm of depth)
           - tip radius derived from mark width and cut depth differs 17% between trials for the same tool (2.29 vs
             2.67 mm): radius and depth cannot be separated from width. Measure the tip once and fix it.
@@ -156,7 +156,7 @@ what it means. Open tasks are in todo.txt.
             per video on a heavily loaded machine), 5-8x slower on the CPU. MuJoCo re-uploads the whole height map
             on every change (0.37 s at 1 mm cells), so 1 mm cells are used; results are the same at 0.5 mm.
   Means:  contact decides when the tool is in the clay and calibrates where the surface is; geometry decides where
-          the groove goes and how wide it is. The contact probability is nonzero only inside detected strokes,
+          the groove goes and how wide it is. The contact probability is nonzero only inside detected actions,
           so this comparison is not independent of the marks.
   Cannot: no displaced material (raised edges, chips), no forces, ideal ball tip, flat initial surface.
   Kept:   scripts and videos copied to data/agent_results/sim/ (git-ignored); videos also at
@@ -169,10 +169,10 @@ what it means. Open tasks are in todo.txt.
 
 2027-01-01  Shape of the tool tip
   Told (owner): the tip is roughly a plate (a flat blade), not a ball. No better geometry is available.
-  Found:  the tool is held at nearly the same rotation about its own axis in every stroke (spread across strokes
+  Found:  the tool is held at nearly the same rotation about its own axis in every action (spread across actions
           ~3 deg in trial1, a few deg in trial2) and mark width barely varies (3.5-4.6 mm in trial1). So the data
           cannot separate the plate's width from the angle it is held at, and does not need to: the groove is as
-          wide as the plate appears across the stroke at that angle, ~3.9 mm (trial1) and ~4.7 mm (trial2).
+          wide as the plate appears across the action at that angle, ~3.9 mm (trial1) and ~4.7 mm (trial2).
   Means:  model the tip as a flat plate, fixed in the tool frame, with one width per tool taken from the mark
           widths pooled over its recordings (~4.3 mm). With a plate the groove width does not depend on how deep
           the tip is, which removes the ball model's sensitivity (1.3 mm of width per mm of depth error). It also
@@ -191,22 +191,22 @@ what it means. Open tasks are in todo.txt.
   Measure: share of mark pixels with a contact-frame tip path within 2 mm ("covered"), and share of contact
           frames more than 3 mm from any mark ("off-mark"); trial1 / trial2.
             current rule (contact probability > 0.5)                      covered 0.47 / 0.64   off-mark 0.10 / 0.04
-            tip within 1.5 mm of the levelled surface, no stroke windows  covered 0.55 / 0.72   off-mark 0.20 / 0.04
+            tip within 1.5 mm of the levelled surface, no action windows  covered 0.55 / 0.72   off-mark 0.20 / 0.04
             the same, and within 3 mm of a mark                           covered 0.54 / 0.72   off-mark 0
             upper bound: every frame with the tip within 2 mm of a mark   covered 0.57 / 0.80
           (2 mm from the path centre is strict for a ~4 mm groove, so compare rows rather than read them as
           absolute.)
-  Found:  1. Stroke starts are missed. In trial1 strokes 4-18 the first ~20 mm of every mark is 97-100% uncovered.
-             The stroke windows come from when the mark becomes visible, which is late because the hand hides it,
+  Found:  1. Action starts are missed. In trial1 actions 4-18 the first ~20 mm of every mark is 97-100% uncovered.
+             The action windows come from when the mark becomes visible, which is late because the hand hides it,
              and the smoother only allows contact inside the window. There are 20-40 frames with the tip on the
              surface and on that mark before each window opens.
           2. The surface is not at z = 0 (tilted ~1.5 mm per 100 mm in trial1), so a fixed height test misses.
-          3. Strokes inside the dropped-frame bursts have only 10-16 frames and a poor estimate: 72-97% uncovered
+          3. Actions inside the dropped-frame bursts have only 10-16 frames and a poor estimate: 72-97% uncovered
              in trial1.
-          4. A few strokes with no gaps are still 50-83% uncovered (trial1 12, 15, 18; trial2 12, 15, 20); cause
+          4. A few actions with no gaps are still 50-83% uncovered (trial1 12, 15, 18; trial2 12, 15, 20); cause
              not yet known.
   Means:  contact must follow from the tip's height above the local surface and the mark under it, not from the
-          time window of the stroke. The surface plane belongs in the estimation problem. Given to the agent
+          time window of the action. The surface plane belongs in the estimation problem. Given to the agent
           optimising the smoother as a requirement, with "mark coverage" added to its fixed evaluation.
           Cause 3 is fixed upstream (tracking across gaps).
   Added (owner): the simulated canvas against the real one should itself point out missing contacts. Taken up:
@@ -215,21 +215,21 @@ what it means. Open tasks are in todo.txt.
           unexplained piece of mark = a missed contact; a simulated groove with no mark = a false contact. The
           mark says where, the trajectory says when. Compare with the canvas as finally revealed, not frame by
           frame (the hand hides the fresh mark). Given to the smoother agent as the contact evidence to use in
-          place of the stroke time window, checked on held-out strokes.
+          place of the action time window, checked on held-out actions.
   Decided (owner): use rendering as the way to refine the estimate. Structure of the estimator from now on:
           trajectory -> simulated canvas -> compare with the real canvas in both directions -> residuals on the
           trajectory, tip offset, surface plane and contact -> solve again with the pose measurements and the
-          motion prior -> repeat. Scope: the canvas rendering refines (across the stroke, and where contact
+          motion prior -> repeat. Scope: the canvas rendering refines (across the action, and where contact
           happened); rendering the tool against depth does not refine (biased 3-4 mm) and stays a failure check.
   Corrected (owner): the rendered and real frames differ clearly even with occlusion, so the comparison should
-          be frame by frame, not only on the finished canvas. Checked on replay frames: strokes are drawn top to
+          be frame by frame, not only on the finished canvas. Checked on replay frames: actions are drawn top to
           bottom with the hand below the tip, so a fresh groove is visible above the hand almost at once, and a
           displaced tool estimate is plain to see against the real tool.
   Means:  handle occlusion explicitly (a canvas pixel is hidden when the depth or colour shows something in front
           of the canvas there). Each piece of mark then gives a time interval with no tuned lag: the tip carved it
           after the last frame it was seen clean and before the first frame it was seen marked. This constrains
-          the tip along the stroke and in time, and replaces the late stroke windows. (An earlier test that
-          ignored occlusion and used a constant lag found it varies 5-64 mm per stroke; that is the cost of
+          the tip along the action and in time, and replaces the late action windows. (An earlier test that
+          ignored occlusion and used a constant lag found it varies 5-64 mm per action; that is the cost of
           ignoring occlusion, not a limit of the idea.) Given to the smoother agent.
 
 2027-01-01  GTSAM smoother, optimised against a fixed evaluation (agent; one configuration, both trials)
@@ -237,17 +237,17 @@ what it means. Open tasks are in todo.txt.
           of the clay surface, one fixed offset per extra estimator. Latent: carving probability per frame.
           Motion prior at real timestamps. Each estimator is a robust pose measurement. The canvas enters both
           ways: a carving tip must be at cut depth on the tilted surface and on a mark; every piece of a mark must
-          have the carving path over it. Contact is no longer tied to the stroke time windows.
+          have the carving path over it. Contact is no longer tied to the action time windows.
           Numbers from the recording: measurement noise and motion noise (from second differences of the pose
           streams), groove width (from the mark pixels), share of carving frames inside / outside windows.
           Two constants remain: tip prior 5 mm, cut depth 1 mm.
   Found (trial1 / trial2; distance to marks as median / 90th percentile mm; baseline = current smoother.py):
-          held-out strokes (their marks not used)   baseline 0.62 / 4.92 and 0.53 / 3.23   new 0.64 / 3.45 and 0.52 / 2.97
+          held-out actions (their marks not used)   baseline 0.62 / 4.92 and 0.53 / 3.23   new 0.64 / 3.45 and 0.52 / 2.97
             outside the dropped-frame bursts        0.54 / 4.12 and 0.51 / 2.83            0.58 / 2.73 and 0.51 / 2.60
             inside the bursts                       1.62 / 11.8 and 0.86 / 7.57            1.46 / 14.2 and 0.66 / 5.38
           marks covered by the carving path         0.47 and 0.65                          0.84 and 0.74
-            first 20% of each mark (stroke starts)  0.24 and 0.55                          0.86 and 0.70
-            same on held-out strokes                0.23 and 0.42                          0.54 and 0.57
+            first 20% of each mark (action starts)  0.24 and 0.55                          0.86 and 0.70
+            same on held-out actions                0.23 and 0.42                          0.54 and 0.57
           contact frames over 3 mm from any mark    0.10 and 0.04                          0.000 and 0.007
           held-out error within 2 sigma             0.84 and 0.91                          0.93 and 0.95
           peak tip speed, m/s                       0.53 and 0.48                          0.33 and 0.53
@@ -264,20 +264,20 @@ what it means. Open tasks are in todo.txt.
             the render-based failure check)
           - the marker poses have a slow ~1 deg bias the white-noise model ignores
           - without any marks the tip offset is not constrained
-          - trial2 stroke 18 stays 19% covered; its mark is twice the size of others, so the stroke detector
+          - trial2 action 18 stays 19% covered; its mark is twice the size of others, so the action detector
             probably merged two passes
   Not done: marker corners instead of marker poses; carving-time intervals as factors; pixel-level comparison
           (it compares distances to mark centre lines). Code is 381 lines, over the ~200 target. The agent stopped
           for budget while results were still improving.
   Carving-time intervals (measured only, colour-based occlusion, no depth mask): 0.9 / 1.1 s wide at the median,
           2.6 / 3.0 s at the 90th percentile. At 23-29 mm/s that is 25-30 mm of travel, too coarse to place the tip
-          along the stroke to the millimetre. For 13-15% of mark pixels "marked" is detected before the tip gets
-          there, so the mark detection fires early. They do show the stroke windows open 4-58 (trial1) and 10-226
+          along the action to the millimetre. For 13-15% of mark pixels "marked" is detected before the tip gets
+          there, so the mark detection fires early. They do show the action windows open 4-58 (trial1) and 10-226
           (trial2) frames late.
   Changed: smooth() now takes tool poses per estimator (the tip is a variable), not tip frames.
   Kept:   data/agent_results/gtsam/ (smoother.py, evaluate.py, log.md, results, both trajectories).
-  Means:  adopt it as the smoother (better coverage, stroke starts, and honesty; equal or better on held-out
-          strokes), after shortening it. The burst strokes need the upstream fix, not more smoothing.
+  Means:  adopt it as the smoother (better coverage, action starts, and honesty; equal or better on held-out
+          actions), after shortening it. The burst actions need the upstream fix, not more smoothing.
 
 2027-01-01  New smoother moved into the pipeline
   Done:   modules/pose/smoother.py is now the GTSAM smoother as the agent delivered it (381 lines; shortening is
@@ -287,10 +287,10 @@ what it means. Open tasks are in todo.txt.
           replay.py skips frames without an estimate. gtsam==4.3.0 added to third_party/setup_foundationpose.sh.
   Checked: the pipeline output equals the agent's saved result on both trials (tip difference 0.0000 mm).
           Stage 7 takes 34 s (trial1) and 65 s (trial2) from cache. The 3D replay from the new trajectories shows
-          full-length grooves and the tool overlay matching where it was ~10 cm off; burst strokes still wrong.
+          full-length grooves and the tool overlay matching where it was ~10 cm off; burst actions still wrong.
   Kept:   the previous smoother and its outputs: data/agent_results/gtsam/previous_smoother.py and
           previous_smoother_trial{1,2}.npz.
-  Open:   the per-estimator tip refit (strokes/alignment.py align_tip) is still run for trajectory_<estimator>.npz
+  Open:   the per-estimator tip refit (actions/alignment.py align_tip) is still run for trajectory_<estimator>.npz
           but the smoother no longer needs it: remove or keep in the clean-up. evaluate.py (the fixed check) is
           not in the repo yet.
 
@@ -306,7 +306,7 @@ what it means. Open tasks are in todo.txt.
           - The score network ranks the right pose above a displaced one in >= 99% of pairs.
           - Best method: per frame, refine 2-3 starting poses for 2 steps (previous pose, constant-velocity
             prediction, marker pose when a face is visible) and keep the one the score network ranks highest.
-            FoundationPose more than 10 mm from the marks on touching stroke frames inside bursts:
+            FoundationPose more than 10 mm from the marks on touching action frames inside bursts:
               trial1  22 of 68 -> 0 of 68        trial2  24 of 130 -> 4 of 150
             with 1 registration per recording (was 13 / 22), ~20 ms per frame, no tip jumps over 1 m/s in trial1.
             This equals re-registering after every gap (178 / 290 registrations at 2.7 s each).
@@ -321,14 +321,14 @@ what it means. Open tasks are in todo.txt.
             by more than half the object's thickness. Caught 99.6% in trial2 with no false alarms; 80% in trial1,
             where every miss was the cube turned 84-90 deg in place (a symmetry flip only the marker texture shows).
   Also found:
-          - The marker estimate is NOT worse inside bursts. The bad frames are at the ends of stroke windows with
+          - The marker estimate is NOT worse inside bursts. The bad frames are at the ends of action windows with
             the tip already lifted 10-15 mm: inside bursts the windows end 0.33-0.57 s after lift-off (0.07-0.20 s
             outside), probably because mark onsets are dated in frames, not seconds (not re-run to confirm).
             On touching frames the marker error rate is the same inside and outside bursts.
           - Trial3 drops: the still recording has none; recording2 has 8-9 missing frames of 8,911 (0.1%), as four
             gaps of 2-3 frames exactly 30.0 s apart. Same cause as trials 1-2, far milder; plain tracking is fine.
   Means:  adopt multi-start + score selection in stage 5. It needs the patch applied to the third_party library
-          by the setup script. It adds no new settings. Stroke timing should be in seconds, not frames.
+          by the setup script. It adds no new settings. Action timing should be in seconds, not frames.
   Open:   re-acquiring a tool with no markers at all (needs a mask from a segmenter); a real cube-less tool.
   Kept:   data/agent_results/seed/ (scripts, result tables, refine_poses.patch = the library change).
 
@@ -374,7 +374,7 @@ what it means. Open tasks are in todo.txt.
           The "3 cm / 45 deg from the marker pose" rule and its two numbers are removed. Marker poses are optional.
           Each frame records which start won and its score (in the stage-5 cache).
   Checked: plain register + track is bit-identical before and after the patch (trial1 frames 269-418).
-  Found (outside / inside bursts; FoundationPose on touching stroke frames more than 10 mm from the marks):
+  Found (outside / inside bursts; FoundationPose on touching action frames more than 10 mm from the marks):
             trial1   before 0/643, 22/68    after 0/644, 1/68     registrations 13 -> 1   jumps >1 m/s 7 -> 0
             trial2   before 5/1024, 24/130  after 6/1029, 5/150   registrations 22 -> 1   jumps >1 m/s 13 -> 0
           One more bad frame per trial than the scratch test predicted. Trial2 has 104 fewer frames with a pose:
@@ -399,16 +399,16 @@ what it means. Open tasks are in todo.txt.
           Clay = von Mises-like plastic (yield stress 20 kPa, Young's modulus 1 MPa), 0.5 mm cells, a 20 x 28 x 3 mm
           patch that follows the tool and reads/writes the full-board height map. Tool = flat plate, width from
           the mark width. Same interface as the heightfield model: advance(T_canvas_tip | None, time_s),
-          height_map(). Its height map renders unchanged in the MuJoCo scene. One configuration for all strokes.
-          Run on 5 strokes (trial1 4, 5, 10; trial2 3, 9).
+          height_map(). Its height map renders unchanged in the MuJoCo scene. One configuration for all actions.
+          Run on 5 actions (trial1 4, 5, 10; trial2 3, 9).
   Found:  - The groove stays open, with ridges (0.2-0.8 mm) and a mound pushed ahead of the tool; tool force ~0.7 N.
-          - Cost: 180-200x real time (6-20 min per stroke, GPU shared), up to 3.0 GB GPU memory.
+          - Cost: 180-200x real time (6-20 min per action, GPU shared), up to 3.0 GB GPU memory.
             A full recording would take 2-4 hours. Jitter in the path triples the cost (trial2: 257 mm of tip
             travel for an 84 mm mark).
           - Against the detected marks it is no better than the heightfield carve: offset 0.34-1.42 mm vs
             0.34-1.09 mm, coverage equal (0.68-0.99), because both follow the same path and contact flags.
           - Not trustworthy yet: depth changes 45% when the cell is doubled (grid not converged), depends on the
-            solver iteration budget and on speed (15%); long strokes go to NaN unless clay piled above 1 mm is
+            solver iteration budget and on speed (15%); long actions go to NaN unless clay piled above 1 mm is
             dropped (not physics). No fracture in the model.
           - No material number can be checked with these recordings: geometry hardly changes with yield stress or
             stiffness, only force does, and force is not recorded. Ridge height is below the depth noise
@@ -418,7 +418,7 @@ what it means. Open tasks are in todo.txt.
             smooth channels with a mound. The real mark core looks nearer 2 mm than 4 mm, so the "plate width =
             detected mark width" (3.9 / 4.7 mm) is probably too wide: the detected mark includes the burrs.
           - Tip height: raw estimated z is unusable as a carving trigger (contact-frame z spans -3.5..+3.1 mm;
-            trial1 5/18 strokes carved). Fixed depth while in contact carves 18/18 and 20/20. "Levelled" z gives
+            trial1 5/18 actions carved). Fixed depth while in contact carves 18/18 and 20/20. "Levelled" z gives
             depths of 0.4-4 mm, i.e. noise.
           - Trial1 mark coverage by the simulated groove is only ~0.7 for both models (which parts are missed
             was not checked).
@@ -468,11 +468,11 @@ what it means. Open tasks are in todo.txt.
   Asked:  no redundancy, a plain-language docstring on every function, concise, same results and no slower.
   Did:    one function per pipeline stage (run_pose_pipeline.py); smoother split into smoother.py (the estimation
           problem, 345 lines of which 211 are code), smoother_graph.py (GTSAM plumbing, 126) and
-          strokes/grooves.py (mark centre lines, 48); cache.py (one StageCache instead of three pickle copies);
+          actions/grooves.py (mark centre lines, 48); cache.py (one StageCache instead of three pickle copies);
           nine duplicated helpers merged (depth stack, height above canvas, pixel rays/projection, board corners,
           face-pose solve, tip pose, cache handling, mm-per-pixel); unused fields and functions removed;
           evaluate.py added (the fixed evaluation, 150 lines); setup scripts check every import and ffmpeg.
-  Checked (by me, after the agent): stage 7 and 8 rerun on both trials; strokes.npz and the three
+  Checked (by me, after the agent): stage 7 and 8 rerun on both trials; actions.npz and the three
           trajectory_*.npz are byte-identical to data/agent_results/before_cleanup/. The agent also reran every
           stage including FoundationPose: all caches, the page and replay.mp4 identical.
   Speed:  cached pipeline 14.7 -> 14.2 s (trial1), 27.4 -> 26.1 s (trial2).
@@ -480,8 +480,8 @@ what it means. Open tasks are in todo.txt.
   Found, not fixed:
           - three mm-per-pixel conventions for the front view (1.0, W/cols, W/(cols-1)); up to 0.5%, ~0.7 mm at
             the far edge. W/(cols-1) matches the homography.
-          - strokes/dataset.load_strokes cannot read trajectory_smoothed.npz (different fields).
-          - the smoother's contact-prior update gives NaN if no frame lies outside the stroke windows.
+          - actions/dataset.load_actions cannot read trajectory_smoothed.npz (different fields).
+          - the smoother's contact-prior update gives NaN if no frame lies outside the action windows.
           - TrackResult.registered duplicates start == 0.
           - align_tip (per-estimator tip refit) is not used by the smoother; it costs 4.5 / 6.7 s and only feeds
             the per-estimator files, the agreement fields and the page. Kept: removing it changes public outputs.
@@ -491,19 +491,19 @@ what it means. Open tasks are in todo.txt.
 2027-01-01  Canvas comparison over time as refinement (missed contacts)  [agent 11]
   Asked:  use the frame-by-frame comparison of the carved canvas with the seen canvas to find missed contacts
           and feed them back into the estimate (owner's direction: rendering is the refinement mechanism).
-  Did:    strokes/timing.py (new): per frame, front view of the canvas + a hand/tool mask from depth; each mark
+  Did:    actions/timing.py (new): per frame, front view of the canvas + a hand/tool mask from depth; each mark
           pixel is hidden, seen clean or seen marked; per pixel the interval [last seen clean, first seen marked]
           in seconds (cached as 6_carving_times.pkl; 92 / 135 s once per recording).
           Smoother: a tip is compared with the groove that exists at that time; the carving prior comes from
-          "the mark under the tip is just appearing" instead of stroke windows; every mark piece names the frame
+          "the mark under the tip is just appearing" instead of action windows; every mark piece names the frame
           inside its interval that fits it best, and that frame carries the piece's coverage factor.
-          strokes/grooves.py: one centre line per connected patch of mark pixels (was one per stroke).
+          actions/grooves.py: one centre line per connected patch of mark pixels (was one per action).
           evaluate.py: new line "pieces carved: any time / on time" (centre-line pieces within 2 mm of the
           carving path; on time = inside the piece's interval).
   Found:  - The old 84% / 73% "mark coverage" was mostly not missed contact: a pixel-within-2-mm measure cannot
             reach 100% on a 4-5 mm wide band (ceiling ~0.85). On centre-line pieces the committed code already
             carved 99.5% (trial1) and 88.5% (trial2).
-          - Trial2 stroke 18 was a centre-line bug: its marks are two parallel lines 17 mm apart, and one line was
+          - Trial2 action 18 was a centre-line bug: its marks are two parallel lines 17 mm apart, and one line was
             fitted between them. Fixed: pixel coverage 0.20 -> 0.84, pieces on time 0.01 -> 0.91.
           - Before -> after (checked by me with evaluate.py, equal to the agent's output):
               pieces carved any time   trial1 0.995 -> 0.989   trial2 0.885 -> 0.976
@@ -515,7 +515,7 @@ what it means. Open tasks are in todo.txt.
             Share of the gain (trial2): the centre-line fix gives the coverage (0.734 -> 0.809); the intervals
             give timing (on time 0.893 -> 0.926), held-out p90 (3.24 -> 2.82) and 2-sigma (0.921 -> 0.943).
           - Worse: trial1 slightly on coverage, held-out p90, 2-sigma (bursts 0.811 -> 0.789); a few trial2
-            strokes lose pixel coverage (15: 0.80 -> 0.70, 20: 0.73 -> 0.66); a little more 1-2 frame contact
+            actions lose pixel coverage (15: 0.80 -> 0.70, 20: 0.73 -> 0.66); a little more 1-2 frame contact
             flicker; smoother.py is 398 lines; modules/ 3,960 lines.
           - Interval widths with depth occlusion: median 0.23 s (trial1), 0.83 s (trial2); p90 1.9 / 2.3 s
             (colour-only was ~1 s median). Tight where the mark is not under the hand; late by the hand margin
@@ -525,7 +525,7 @@ what it means. Open tasks are in todo.txt.
             Masking the tip needs the tool rendered into the front view from the pose (not done).
           - Pixel brightness over time is unusable (exposure changes when the hand enters); darkness against the
             surrounding clay works.
-          - Trial2 strokes are carved twice (fast, then retraced slowly).
+          - Trial2 actions are carved twice (fast, then retraced slowly).
           - Trial2 tip point moved 30.2 -> 28.2 mm in x (the known fragile tip point); trial1 has 95 fewer
             carving frames (those checked were hovering at ~6 mm).
           - Time-gating the groove ("seen clean later, so not carved yet") has a small, mixed effect; kept as
@@ -534,7 +534,7 @@ what it means. Open tasks are in todo.txt.
           thresholds, image noise, hand margin and groove sigma are measured per recording. No new smoother
           constants. Assumes the first 20 frames show no hand.
   Means:  kept and committed. "Pieces carved on time" replaces pixel mark coverage as the read of missed contacts.
-          Remaining misses are in trial2 (on time 0.93; strokes 19, 7, 20) and in the dropped-frame bursts.
+          Remaining misses are in trial2 (on time 0.93; actions 19, 7, 20) and in the dropped-frame bursts.
   Kept:   data/agent_results/canvas_compare/ (evaluate_before/after/ablations, figures, pipeline_before/).
 
 2027-01-02  Owner decision: the physics clay model is the default
@@ -548,27 +548,27 @@ what it means. Open tasks are in todo.txt.
 
 2027-01-02  Why the top of each trial1 groove was missing in the physics renders
   Asked (owner): why is the top part missing, "I told you to fix this".
-  Found:  the prototype's drive.py played only frames inside the stroke detector's windows
-          (track["stroke"] == index), and those windows open late: stroke 4 window 708..761 but carving from
-          frame 677; stroke 5 819..887 vs 783; stroke 10 1120..1189 vs 1064. The trajectory does carve the whole
+  Found:  the prototype's drive.py played only frames inside the action detector's windows
+          (track["stroke"] == index), and those windows open late: action 4 window 708..761 but carving from
+          frame 677; action 5 819..887 vs 783; action 10 1120..1189 vs 1064. The trajectory does carve the whole
           mark (tip y 292..368 mm for a mark at 291..371 mm). Of 1,091 carving frames in trial1 only 727 are
-          inside stroke windows. So the smoother was fixed but the clay driver still used the late windows.
+          inside action windows. So the smoother was fixed but the clay driver still used the late windows.
           Figure: data/agent_results/mpm/top_missing.png.
   Means:  clay models are driven from the trajectory's carving frames over the whole recording, never from
-          stroke windows. Told to the running physics agent (12). Also the cause of the "~0.7 coverage" noted
+          action windows. Told to the running physics agent (12). Also the cause of the "~0.7 coverage" noted
           in the prototype entry.
 
 2027-01-02  The estimate still misses the top (start) of the lines, worst where frames are missing
   Asked (owner): "the estimator is still not getting the top of the lines when the frames are missing?"
   Found (trial1, current trajectory; figure data/agent_results/canvas_compare/figures/trial1_top_of_lines.png):
           Yes. Share of each mark's centre line within 2 mm of a frame estimated as carving: 0.97 on the 11
-          clear strokes, 0.47 on the 7 burst strokes (17-31 frames each). Joining consecutive carving frames by
+          clear actions, 0.47 on the 7 burst actions (17-31 frames each). Joining consecutive carving frames by
           straight lines: 0.97 / 0.93; for the top 15 mm of the mark: 0.93 clear, 0.85 burst (worst 0.73).
           Nearly every mark misses its top 1-4 mm (carving starts at y ~366-367, marks reach 370-371).
-          At the top of burst strokes the tip is estimated 2-2.7 mm above the clay and few frames there are
-          judged carving (stroke 14: 4 of 16).
+          At the top of burst actions the tip is estimated 2-2.7 mm above the clay and few frames there are
+          judged carving (action 14: 4 of 16).
   Cause:  (1) the trajectory has no state where frames were dropped, so carving inside a gap is not in the output;
-          (2) stroke starts are judged "not carving" (reason not yet measured).
+          (2) action starts are judged "not carving" (reason not yet measured).
   Means:  agent 13 started: states at the dropped-frame times (motion prior + canvas terms only), find the cause
           of the missing tops, add a fixed measure to evaluate.py (centre-line coverage by the carving path,
           whole mark / first 15 mm, clear / burst).
@@ -582,12 +582,12 @@ what it means. Open tasks are in todo.txt.
   but not rendered = missed contact; rendered but seen clean = false contact); use it as the fixed measure in
   evaluate.py and as the mark term of the estimator; show residual maps and a side-by-side video.
 
-2027-01-02  Current estimate per stroke; sideways jumps in trial2; sim with full lines
+2027-01-02  Current estimate per action; sideways jumps in trial2; sim with full lines
   Shown:  page "Current estimate for every line" (artifact B3hVP1hoNqZcsVhMEb7uFm; script and snapshot in
-          data/agent_results/report_current/): per stroke the carving path on the mark, tip height over time,
+          data/agent_results/report_current/): per action the carving path on the mark, tip height over time,
           and a table (frames lost, mark covered, first 15 mm, distance to mark, height, sigma).
-  Found:  - trial1 clear strokes 96-100% covered, 0.4-0.8 mm median to the mark; the 7 burst strokes have
-            12-27 carving frames each; tip height while carving drifts from -3 mm (stroke 1) to +2 mm (later).
+  Found:  - trial1 clear actions 96-100% covered, 0.4-0.8 mm median to the mark; the 7 burst actions have
+            12-27 carving frames each; tip height while carving drifts from -3 mm (action 1) to +2 mm (later).
           - trial2 sideways jumps (owner: "fix the sideways jumps in trial 2"): frames 1112-1115 (t 49.5-50.4 s)
             the carving tip hops from line 6 (x~155) to the already carved line 5 (x~143) and back 7.7 mm within
             one 0.03 s frame interval, carving probability >= 0.96. FoundationPose is wrong by ~10 mm on frames
@@ -595,8 +595,8 @@ what it means. Open tasks are in todo.txt.
             term confirms the wrong pose because it lands on a mark, and the motion prior does not stop it.
             Only 3 consecutive carving pairs jump more than 5 mm sideways; 26 of 1839 carving frames are more
             than 2 mm from any mark pixel. Many "zigzags" in the plots are the two passes per line, not jumps.
-          - the 3D height-map replay driven by all carving frames (not stroke windows) carves trial1 lines to
-            full length; burst strokes come out dotted because nothing is carved between frames.
+          - the 3D height-map replay driven by all carving frames (not action windows) carves trial1 lines to
+            full length; burst actions come out dotted because nothing is carved between frames.
   Means:  sideways jumps handed to agent 13 (same estimator) with a fixed measure to add (sideways step and
           implied acceleration between consecutive carving states). Sim integration (agent 14) already carves
           along the path between frames.
@@ -659,9 +659,9 @@ what it means. Open tasks are in todo.txt.
             Trial2 jump at 49.5-50.4 s: the tip no longer visits line 5; one 3.5 mm dent is left at 49.8 s.
           - The stray grooves the sim showed (hook between lines 8 and 9, branch at line 14 in trial1) are gone:
             steps over 2 mm in pairs with a dropped state 16 of 633 -> 3 of 670 (trial1), 4 of 1066 -> 1 of 1075.
-          - Tops: first 15 mm of the centre line covered, trial1 burst strokes 0.89 (worst 0.72) -> 1.00 (1.00),
+          - Tops: first 15 mm of the centre line covered, trial1 burst actions 0.89 (worst 0.72) -> 1.00 (1.00),
             clear 0.97 -> 1.00. Path beyond the mark top, median: trial1 -2.2 -> +0.7 mm, trial2 -0.2 -> +1.0.
-          - Render against video (new fixed measure in evaluate.py, modules/strokes/carved.py), missed / false
+          - Render against video (new fixed measure in evaluate.py, modules/actions/carved.py), missed / false
             share of the mark area: trial1 0.157 / 0.158 -> 0.099 / 0.148; trial2 0.125 / 0.290 -> 0.111 / 0.225.
             Missed in the first 15 mm: trial1 0.263 -> 0.087. What is left is mostly a 1-2 pixel rim: farther
             than 2 px, trial1 9 mm2 missed and 23 mm2 false; trial2 108 and 140 mm2.
@@ -678,7 +678,7 @@ what it means. Open tasks are in todo.txt.
           spread) that is wider than the marks' core (2.75 / 2.80 mm measured by the sim agent).
   Open:   - trial2 right-hand lines end 3-7 mm short at the bottom (x 211: -2.9, 230: -4.7, 362: -7.0), before and
             after. No tip state reaches there; marks are 1.2-2x wider at those ends. Either a blob of pushed clay
-            the tip never enters, or a pose bias at stroke ends. Not a tip-length error (measured); tilt untested.
+            the tip never enters, or a pose bias at action ends. Not a tip-length error (measured); tilt untested.
           - two plate widths in the repo (carved.py 4.2-5.1 mm, sim 2.75-2.80 mm): use one, stored per tool.
           - 2-3 false carving frames after a lift inside a gap; stale comment in smoother_graph.py.
   Kept:   data/agent_results/gaps/ (figures, videos trial{1,2}_render_vs_video.mp4, scripts, steps/).
@@ -714,3 +714,34 @@ what it means. Open tasks are in todo.txt.
   Open:   end mounds (needs a chip / fracture rule); plate width (calipers would settle it); ridges need a measured
           groove profile or force; orientation held constant within a frame step; setup_sim.sh still installs
           Newton (unused now; not removed because the script was tested as it is).
+
+2027-01-01 (night)  Code clean-up round 2 (three agents: pose stages, smoother + marks, sim)
+  Asked (owner): "launch some agents to clean up code and make the code concise readable (don't compromise results!)
+          I want a code base I can easily navigate and understandable by junior researchers".
+  Checked: each agent compared its area with the reference (data/agent_results/before_cleanup2/). I then ran the
+          combined tree on both trials from stage 6 on: every .npz, every stage cache, the HTML page and evaluate.py
+          are byte-identical (evaluate: all but the run-time line); the heightfield replay video is byte-identical.
+          The pose-stages agent also recomputed stages 1-5 (FoundationPose included): identical.
+  Found:  - smoother.py 454 -> 265 lines: the carving step moved to smoother_carving.py (185), all GTSAM graph
+            building to smoother_graph.py (175). run_pose_pipeline.py 334 -> 304, one function per stage.
+            data_parser.py 284 -> 233. physics_clay.py 317 -> 184 with the Warp kernels in mpm_step.py (165).
+          - READMEs in modules/pose, modules/actions, modules/sim, modules/data_parser.
+          - Options nobody passed became named constants; where no record of a value's origin exists the code
+            now says "chosen by hand" (marker and plane inlier distances, cube calibration settings, tip RANSAC,
+            handle thresholds, FoundationPose refine iterations, and the mark detector's thresholds).
+          - third_party/setup_sim.sh no longer installs Newton: 30 s, 539 MB, tested from scratch.
+          - Physics on the GPU is not bit-reproducible (two runs of the same code differ by 0.05-0.07 mm rms in
+            trial1, 0.18-0.19 mm in trial2); cleaned code is bit-identical on the CPU and inside that spread on
+            the GPU except trial2's top of range (0.195 against 0.187 mm over only three reference pairs).
+  Means:  committed per area (b3efa3a, e9e32e4, 34be70a). Total 5,019 lines in modules/.
+  Open (proposals not done, they cross areas or change results): write actions.npz from modules/actions/;
+          one plane-inlier constant; one mm-per-pixel convention; the unused `config` parameters; whether
+          `time_s` stays in the clay interface; origins of the hand-chosen constants.
+
+2027-01-01 (night)  Rename: the unit of the dataset is an "action"
+  Decided (owner): "can you change all field, file names to from stroke to action? i want to call them actions this
+          include generated npz files and module names etc" and "yes everything change to actions".
+  Done:   modules/strokes/ -> modules/actions/; classes, functions, fields, file names (actions.npz, cache
+          6_actions.pkl), the report page, READMEs, skills and these notes. Earlier entries in this file were
+          reworded too (they said "stroke"); the owner's quoted words are left as spoken.
+          docs/idea_development/ is the owner's own text and was not touched.

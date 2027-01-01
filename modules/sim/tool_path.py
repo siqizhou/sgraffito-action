@@ -4,7 +4,7 @@ Nothing here is set per recording: the plate width, the cut depth, how the plate
 colour of carved clay are all measured from the recording itself.
 
 `track` is the smoothed trajectory (pose/trajectory_smoothed_all.npz: one row per camera frame, also the
-dropped ones) and `strokes` the detected marks (pose/strokes.npz), both written by modules/pose/run_pose_pipeline.py.
+dropped ones) and `actions` the detected marks (pose/actions.npz), both written by modules/pose/run_pose_pipeline.py.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ MOVING_M_S = 0.01          # slower than this the direction of motion is noise (
 def carving_frames(track) -> np.ndarray:
     """(N,) True in the frames where the trajectory says the tip is in the clay, over the whole recording,
     also in the frames the recorder dropped: the tool carved in them all the same.
-    (Not the stroke detector's time windows: those open late and cut off the start of every mark.)"""
+    (Not the action detector's time windows: those open late and cut off the start of every mark.)"""
     return np.nan_to_num(track["contact_probability"]) > CONTACT
 
 
@@ -41,7 +41,7 @@ def carving_path(track, cut_depth_m: float) -> np.ndarray:
     return path
 
 
-def mark_core_width_m(first_rgb, last_rgb, K, T_cam_canvas, strokes) -> float:
+def mark_core_width_m(first_rgb, last_rgb, K, T_cam_canvas, actions) -> float:
     """Width [m] of the groove itself, without the torn edges the mark detector includes, from the camera's
     first and last image (`K`: camera matrix, `T_cam_canvas`: canvas pose in the camera frame).
 
@@ -51,9 +51,9 @@ def mark_core_width_m(first_rgb, last_rgb, K, T_cam_canvas, strokes) -> float:
     change = np.abs(last_rgb.astype(np.float32) - first_rgb).mean(-1)
     across = np.arange(-ACROSS_M, ACROSS_M + STEP_M / 2, STEP_M)
     half, widths = len(across) // 4, []
-    for index in strokes["index"]:
-        rows, cols = np.nonzero(strokes["stroke_map"] == index)
-        points = np.stack([cols, rows], 1) * strokes["map_mm_per_px"] / 1e3
+    for index in actions["index"]:
+        rows, cols = np.nonzero(actions["action_map"] == index)
+        points = np.stack([cols, rows], 1) * actions["map_mm_per_px"] / 1e3
         centre = points.mean(0)
         axis = np.linalg.svd(points - centre, full_matrices=False)[2][0]                 # the mark's direction
         along = np.arange(*np.percentile((points - centre) @ axis, [15, 85]), 5 * STEP_M)    # its middle, away from the ends
@@ -74,18 +74,18 @@ def plate_angle_rad(track) -> float:
     velocity = np.gradient(track["tip_m"], track["time_s"], axis=0)
     moving = carving_frames(track) & (np.linalg.norm(velocity[:, :2], axis=1) > MOVING_M_S)
     in_tip = np.einsum("nji,nj->ni", track["T_canvas_tip"][moving, :3, :3], velocity[moving])
-    heading = np.arctan2(in_tip[:, 1], in_tip[:, 0])     # up and down strokes are the same line: average the doubled angle
+    heading = np.arctan2(in_tip[:, 1], in_tip[:, 0])     # up and down actions are the same line: average the doubled angle
     return float(0.5 * np.arctan2(np.median(np.sin(2 * heading)), np.median(np.cos(2 * heading))) + np.pi / 2)
 
 
-def measure(recording, canvas, track, strokes) -> dict:
+def measure(recording, canvas, track, actions) -> dict:
     """The tip, the cut and the colour of carved clay, from one recording: `plate` (clay.Plate),
     `cut_depth_m` (median over the marks of the depth camera's reading; per mark it is noise) and
     `groove_tint` (colour of a mark relative to clean clay, per RGB channel)."""
     plate = Plate(mark_core_width_m(recording.frame(0).rgb, recording.frame(len(recording) - 1).rgb, recording.K,
-                                    canvas.T_cam_canvas, strokes), THICKNESS_M, plate_angle_rad(track))
-    mark = strokes["stroke_map"] > 0
-    clean, finished = strokes["canvas_clean_rgb"].astype(float), strokes["canvas_finished_rgb"].astype(float)
+                                    canvas.T_cam_canvas, actions), THICKNESS_M, plate_angle_rad(track))
+    mark = actions["action_map"] > 0
+    clean, finished = actions["canvas_clean_rgb"].astype(float), actions["canvas_finished_rgb"].astype(float)
     finished -= np.median((finished - clean)[~mark], 0)               # match the exposure of the two pictures
-    return dict(plate=plate, cut_depth_m=float(np.median(-strokes["cut_depth_mm"])) / 1e3,
+    return dict(plate=plate, cut_depth_m=float(np.median(-actions["cut_depth_mm"])) / 1e3,
                 groove_tint=np.median(finished[mark] / clean[mark], 0))

@@ -30,7 +30,7 @@ class ToolConfig:
     """What the pipeline has to be told about the tool."""
     marker_ids: tuple[int, ...] = (0, 1, 2, 3, 4, 5)   # faces of the cube on the tool
     # Contact frames (tip touching the canvas) are those where the tip is within
-    # this distance of the surface; used to calibrate the tip and label strokes.
+    # this distance of the surface; used to calibrate the tip and label actions.
     contact_band_m: float = 0.0015
 
 

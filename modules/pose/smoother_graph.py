@@ -68,7 +68,7 @@ def measurement_error(k: int, j: int, Z_inverse: Pose3):
 
 def carving_error(k: int, centre_xy: np.ndarray, end_m: float, groove: tuple | None):
     """While carving in frame k: the height of the tip above the (slightly tilted) clay surface and, if the
-    mark is known (`groove`, from `smoother_carving.mark_at`; None for a stroke without marks), its distance
+    mark is known (`groove`, from `smoother_carving.mark_at`; None for an action without marks), its distance
     from the centre line: across it, and beyond where it ends (`end_m`: how exactly the end of a mark is
     known). The surface is z = tilt . (xy - centre_xy)."""
     tree, centre, across, along = groove or (None,) * 4
