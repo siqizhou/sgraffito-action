@@ -15,6 +15,7 @@ can be wiped on reboot; their briefs are in todo.txt, "Investigations handed to 
   Scratch root: /tmp/claude-1000/s/469672022826/scratchpad/
   1 tracker seeding: finished and in the repo (findings.txt).
   10 code clean-up: DONE and committed (0f9095f), see findings 2027-01-01.
+  15 QUEUED (owner): code clean-up round 2 with several agents once 12-14 are committed; brief in docs/todo.txt.
   14 simulated replay into the repo as modules/sim/ (RUNNING, started 2027-01-02; owner: "integrate the sim part
     and push everything"). Tool path from carving frames + both clay models behind one interface (physics default)
     + MuJoCo render + own env on the second disk. Does not commit; keeps data/agent_results/sim_repo/.

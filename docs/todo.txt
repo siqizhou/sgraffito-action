@@ -177,3 +177,12 @@ From the canvas comparison (2027-01-01)
      around contact, explicit MPM or another solver if faster; state the accuracy given up for each speed-up
    - fix what makes it untrustworthy: grid convergence, iteration-budget dependence, the "drop clay above 1 mm" rule
    - target: a full recording in minutes, cached per recording; then move both clay models into the repo, physics default
+
+15. Code clean-up round 2 (owner, 2027-01-02; start AFTER agents 12, 13, 14 have landed and are committed)
+   - "launch some agents to clean up code and make the code concise readable (don't compromise results!) I want a code
+     base I can easily navigate and understandable by junior researchers"
+   - several agents, one area each (pose estimation stages / smoother + strokes / sim), so they do not edit the same files
+   - outputs must stay byte-identical to the commit before the clean-up (same check as clean-up 1: compare script on
+     both trials, evaluate.py identical, run time no worse); smoother.py back under ~300 lines
+   - navigation: a short README per module folder (what each file does, in pipeline order, how to run), one entry
+     point per task, consistent names; docstrings a junior researcher can read
