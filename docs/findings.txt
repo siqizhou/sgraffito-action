@@ -392,3 +392,40 @@ what it means. Open tasks are in todo.txt.
   Means:  kept: the burst failures and the jumps are gone, with one registration per recording and no
           marker-dependent rule. The 0.05 mm loss outside bursts is open.
   Restore: data/agent_results/seed/original_library/ (built library and wrapper), before/ (old caches, outputs).
+
+2027-01-01  Physics clay model (Newton implicit MPM) prototype  [agent 6]
+  Asked:  can a physics clay model sit behind the same interface as the heightfield carve, and is it better?
+  Did:    Newton 1.9.0 + Warp 1.20.1 (CUDA 12 wheel; the default wheel silently runs on CPU here), Python 3.11 env.
+          Clay = von Mises-like plastic (yield stress 20 kPa, Young's modulus 1 MPa), 0.5 mm cells, a 20 x 28 x 3 mm
+          patch that follows the tool and reads/writes the full-board height map. Tool = flat plate, width from
+          the mark width. Same interface as the heightfield model: advance(T_canvas_tip | None, time_s),
+          height_map(). Its height map renders unchanged in the MuJoCo scene. One configuration for all strokes.
+          Run on 5 strokes (trial1 4, 5, 10; trial2 3, 9).
+  Found:  - The groove stays open, with ridges (0.2-0.8 mm) and a mound pushed ahead of the tool; tool force ~0.7 N.
+          - Cost: 180-200x real time (6-20 min per stroke, GPU shared), up to 3.0 GB GPU memory.
+            A full recording would take 2-4 hours. Jitter in the path triples the cost (trial2: 257 mm of tip
+            travel for an 84 mm mark).
+          - Against the detected marks it is no better than the heightfield carve: offset 0.34-1.42 mm vs
+            0.34-1.09 mm, coverage equal (0.68-0.99), because both follow the same path and contact flags.
+          - Not trustworthy yet: depth changes 45% when the cell is doubled (grid not converged), depends on the
+            solver iteration budget and on speed (15%); long strokes go to NaN unless clay piled above 1 mm is
+            dropped (not physics). No fracture in the model.
+          - No material number can be checked with these recordings: geometry hardly changes with yield stress or
+            stiffness, only force does, and force is not recorded. Ridge height is below the depth noise
+            (1.0 / 2.7 mm).
+          - Against the last colour frame (my look at trial1_camera_closeup_mpm_vs_recording.png): the real marks
+            are thin torn scratches with burrs at the sides and no mound at the end; the simulated ones are wide
+            smooth channels with a mound. The real mark core looks nearer 2 mm than 4 mm, so the "plate width =
+            detected mark width" (3.9 / 4.7 mm) is probably too wide: the detected mark includes the burrs.
+          - Tip height: raw estimated z is unusable as a carving trigger (contact-frame z spans -3.5..+3.1 mm;
+            trial1 5/18 strokes carved). Fixed depth while in contact carves 18/18 and 20/20. "Levelled" z gives
+            depths of 0.4-4 mm, i.e. noise.
+          - Trial1 mark coverage by the simulated groove is only ~0.7 for both models (which parts are missed
+            was not checked).
+  Means:  heightfield carve stays the default; physics becomes an opt-in, offline clay model behind the same
+          interface (the owner prefers physics; it is not yet good enough to be the default). To trust it:
+          calipers on the blade (width, thickness, edge), one force reading or one fine groove profile, a
+          0.25 mm grid run, and a material model that crumbles. Carving depth should be a fixed cut depth while in
+          contact, not the estimated z. The plate width needs a better source than the mark width.
+  Kept:   data/agent_results/mpm/ (clay.py 236 lines, drive.py, render.py, tables.py, figures, height maps;
+          the Python env was in scratch only: rebuild with pip install "newton[sim]" then the Warp cu12 wheel).

@@ -139,3 +139,10 @@ Conclusions are written to docs/findings.txt as each one finishes. Finished so f
      marker corners instead of marker poses, canvas tilt, contact as a latent variable, speed
    - one configuration for both trials; any number of pose streams, none assumed to be ArUco
    - deliver smoother.py, evaluate.py, a log of every iteration, and results for both trials
+
+From the physics clay prototype (2027-01-01)
+[] clay models in the repo: heightfield carve as default, MPM as opt-in (same interface), fixed cut depth while in contact
+[] plate width: the detected mark width includes burrs (core looks ~2 mm, not ~4 mm); measure the core or ask for calipers
+[] why only ~0.7 of each trial 1 mark gets a simulated groove
+[] before trusting MPM: 0.25 mm grid run, iteration-budget dependence of depth, a material that crumbles,
+   one force reading or fine groove profile to fix the yield stress
