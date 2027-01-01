@@ -54,7 +54,7 @@ The pipeline (\texttt{modules/pose/run\_pose\_pipeline.py}) saves its results fo
 \begin{itemize}
     \item $A$, the number of actions in the recording (e.g., 18 vertical lines in trial~1),
     \item $F$, the actual number of \emph{recorded frames} (i.e., the RGB-D images that are in the recording), and
-    \item $F_\text{cam}$, the expected number of \emph{camera frames}, determined based on the camera internal counter index (in the metadata); theoretically, the number should be consistent with the frame rate and the duration of the recording\footnote{Note that the recorder may drop frames; the actual number of camera frames may be different from the expected number. For instance, in trial~1, the expected number of camera frames is 2445, but the actual recorded number is 1790.}.
+    \item $F_\text{cam}$, the expected number of \emph{camera frames}, determined based on the camera internal counter index (in the metadata); theoretically, the number should be consistent with the frame rate and the duration of the recording\footnote{Note that the recorder may drop frames; the actual number of recorded frames may be smaller than the expected number of camera frames. For instance, in trial~1, the expected number of camera frames is 2445, but the actual recorded number is 1790.}.
 \end{itemize}
 
 \noindent\textbf{Main files for learning.} There are two main files for learning:
@@ -67,7 +67,7 @@ The pipeline (\texttt{modules/pose/run\_pose\_pipeline.py}) saves its results fo
 \begin{itemize}
     \item \texttt{trajectory\_foundation\_pose.npz} is the pose of the TCP in each of the $F$ recorded frames, estimated by FoundationPose~\citep{wen2024foundationpose}.
     \item \texttt{trajectory\_markers.npz} is the pose of the TCP in each of the $F$ recorded frames, estimated from the markers on the tool (if the marker box is available).
-    \item \texttt{trajectory\_motion\_capture.npz} is the pose of the TCP in each of the $F_\text{cam}$ recorded frames, estimated from the motion capture system (if motion capture system is available).
+    \item \texttt{trajectory\_motion\_capture.npz} is the pose of the TCP in each of the $F_\text{cam}$ frames, estimated from the motion capture system (if motion capture system is available).
 \end{itemize}
 
 
