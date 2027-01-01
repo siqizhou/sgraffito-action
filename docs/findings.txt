@@ -789,3 +789,9 @@ what it means. Open tasks are in todo.txt.
           Reference copies and logs: data/agent_results/one_smoothed_file/.
   Open:   docs/idea_development/main.tex still lists both files (owner's text, not edited).
           load_actions still reads a per-estimator file, not the smoothed one (todo).
+
+2027-01-02  FoundationPose always runs
+  Decided (owner): "let's make it always available otherwise we have nothing to learn from".
+  Done:   --skip-foundation-pose and the marker-only path are removed from run_pose_pipeline.py; the smoothed
+          trajectory is always built from FoundationPose. trajectory_foundation_pose.npz is therefore always written.
+  Checked: trial1 rerun, trajectory_smoothed.npz identical.

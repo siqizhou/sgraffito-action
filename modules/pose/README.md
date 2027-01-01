@@ -11,7 +11,7 @@ of the clay; metres, seconds. A pose `T_a_b` takes a point from frame b to frame
     $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial2/Recording_2.db3 --calibration-from data/trial1/Recording_1.db3
 
 Results go next to the recording (see Outputs below). Each stage keeps its result in `pose/cache/`: delete
-a file there to redo that stage, or pass `--force` to redo all. `--skip-foundation-pose` needs no GPU.
+a file there to redo that stage, or pass `--force` to redo all.
 `--calibration-from` reuses the cube and tip calibration of another recording of the same tool.
 
 Check a trajectory against the marks on the clay (needs the stage caches):
@@ -32,7 +32,7 @@ Check a trajectory against the marks on the clay (needs the stage caches):
 | `foundation_pose.py` | Stage 5: a second tool pose per frame, from the FoundationPose network (GPU) |
 | `../actions/` | Stage 6: the actions, from the marks appearing on the canvas |
 | `trajectory.py` | Stage 7: the tip in the canvas frame per estimator; the camera's timeline with dropped frames |
-| `smoother.py` | Stage 7: the trajectory to use, from one estimator (FoundationPose when it ran), smooth motion and the marks |
+| `smoother.py` | Stage 7: the trajectory to use, from one estimator (FoundationPose), smooth motion and the marks |
 | `smoother_carving.py` | The smoother's carving step, no GTSAM: how well each frame's tip fits "carving mark m", and the chain over time (hidden Markov model) that gives a carving probability per frame |
 | `smoother_graph.py` | The GTSAM side: the unknowns, the hand-written factors, the graphs of the pose step and the carving step, the solver, tip covariance |
 | `report.py` | Stage 8: the pose part of the HTML page (`../data_parser/visualize.py` writes the page) |

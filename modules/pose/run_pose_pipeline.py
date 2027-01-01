@@ -27,7 +27,7 @@ Stages:
                        then actions.npz
     8 page             the HTML page
 
-Use --skip-foundation-pose to run the marker-only path (no GPU needed).
+FoundationPose always runs: the smoothed trajectory is built from its pose (needs the GPU).
 Use --calibration-from <other recording>.db3 to reuse that recording's marker-cube and tip
 calibration (same physical tool) instead of calibrating again from this recording.
 """
@@ -59,8 +59,8 @@ from actions import (align_tip, carving_times, detect_actions, estimator_agreeme
                      mark_distance, mark_points, measure_depth)
 
 
-def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool = True,
-        mesh_parts: str = "cube", force: bool = False, calibration_from: str | None = None) -> Path:
+def run(recording_path: str, config: PipelineConfig, mesh_parts: str = "cube", force: bool = False,
+        calibration_from: str | None = None) -> Path:
     """Run every stage on one recording (see the module docstring) and return the path of its HTML page.
     `mesh_parts`: what FoundationPose tracks, "cube" or "tool". `force`: recompute cached stages.
     `calibration_from`: another recording of the same tool, whose cube and tip calibration is reused."""
@@ -75,10 +75,8 @@ def run(recording_path: str, config: PipelineConfig, use_foundation_pose: bool =
     cube, marker_poses, faces = stage_marker_cube(observations, recording.K, config, cache, calibration_from)
     tool, mesh, mesh_path = stage_tool_model(recording, canvas, cube, marker_poses, faces, config, cache,
                                              calibration_from, mesh_parts)
-    estimates, fp_result = {"markers": marker_poses}, None       # per estimator: (N, 4, 4) T_cam_tool
-    if use_foundation_pose:
-        fp_result = stage_foundation_pose(recording, mesh, mesh_path, marker_poses, faces, cache, mesh_parts)
-        estimates["foundation_pose"] = fp_result.T_cam_tool
+    fp_result = stage_foundation_pose(recording, mesh, mesh_path, marker_poses, faces, cache, mesh_parts)
+    estimates = {"markers": marker_poses, "foundation_pose": fp_result.T_cam_tool}  # each (N, 4, 4) T_cam_tool
     actions, depth, carved = stage_actions(recording, canvas, cache)
     trajectories = stage_trajectory(recording, canvas, tool, estimates, actions, config, out)
     stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out)
@@ -220,8 +218,8 @@ def stage_trajectory(recording, canvas, tool, estimates, actions, config, out: P
 
 
 def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: Path) -> None:
-    """Stage 7, the trajectory to use: one estimate from the last estimator's tool pose (FoundationPose when
-    it ran, else the markers), smooth motion, and the canvas as it was seen frame by frame (pose/smoother.py).
+    """Stage 7, the trajectory to use: one estimate from FoundationPose's tool pose, smooth motion, and the
+    canvas as it was seen frame by frame (pose/smoother.py).
     The estimators are not combined: they look at the same images, so their errors are not independent, and
     a tool without markers has the tracker alone. It is made for every frame the camera took:
     the ones the recorder dropped have no pose measurement, but the tool moved and carved in them all the
@@ -229,7 +227,7 @@ def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: 
     n, marks = len(recording), mark_points(actions, canvas)
     times, numbers, recorded = camera_timeline(recording.times_s, recording.frame_numbers)
     action_id = on_timeline(actions.action_id, recorded, 0)
-    name = list(trajectories)[-1]
+    name = "foundation_pose"
     smoothed = smooth(times, {name: on_timeline(trajectories[name].T_canvas_tool, recorded)},
                       action_id, marks, carved.interval_s, tool.tip)
     per_frame, once = smoothed_arrays(smoothed, times, numbers, recorded, action_id,
@@ -297,12 +295,10 @@ def stage_page(recording_path, recording, canvas, tool, faces, estimates, trajec
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("recording")
-    parser.add_argument("--skip-foundation-pose", action="store_true")
     parser.add_argument("--mesh", choices=("cube", "tool"), default="cube",
                         help="what FoundationPose tracks: the marker cube alone, or the whole tool")
     parser.add_argument("--force", action="store_true", help="recompute every stage")
     parser.add_argument("--calibration-from", metavar="RECORDING",
                         help="reuse the marker-cube and tip calibration of another recording of the same tool")
     args = parser.parse_args()
-    run(args.recording, PipelineConfig(), not args.skip_foundation_pose, args.mesh, args.force,
-        args.calibration_from)
+    run(args.recording, PipelineConfig(), args.mesh, args.force, args.calibration_from)
