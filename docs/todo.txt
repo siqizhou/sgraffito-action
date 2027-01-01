@@ -234,3 +234,16 @@ From clean-up round 2 (proposals, not done)
 [x] one smoothed trajectory file, all camera frames (owner, 2027-01-02): done, findings 2027-01-02
 [] state the origin of the constants now marked "chosen by hand"
 [] remove the `config` parameters nobody passes; decide whether `time_s` stays in the clay interface
+
+# Agents started 2027-01-02 ~01:00 (owner: add the motion capture trajectory file and work on trial 3)
+16. Motion capture file in the repo. Move data/agent_results/mocap/ (align, finalize; not the sensitivity scripts)
+    into modules/mocap/ as clean code; one command writes <recording folder>/pose/trajectory_motion_capture.npz:
+    one row per camera frame (dropped frames included, mocap covers them), fields named as in
+    trajectory_smoothed.npz where they mean the same (time_s, frame_number, observed, frame_index, T_canvas_tool,
+    T_canvas_tip, tip_m, tip_quat_xyzw), plus validity. Must reproduce out_recording2/ground_truth.npz.
+    ezc3d into the setup script. May not edit modules/pose/ (agent 17 is there).
+17. Trial 3 without tool markers. recording2 through run_pose_pipeline.py: stages 1-2 and 6 as they are; a tool
+    model with no ArUco cube (where does the mesh of the star mount come from: measure the options), masks from
+    SAM 3 with a text phrase, FoundationPose registration from the mask, re-acquisition after gaps; then the
+    smoother as it is. Score against the motion capture ground truth (data/agent_results/mocap/out_recording2/).
+    One method for all recordings: trials 1-2 must still give the same results.

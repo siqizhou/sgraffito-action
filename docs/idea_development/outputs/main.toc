@@ -1,0 +1,7 @@
+\contentsline {section}{\numberline {1}Perception Pipeline}{2}{section.1}%
+\contentsline {subsection}{\numberline {1.1}Reference Frame}{2}{subsection.1.1}%
+\contentsline {section}{\numberline {A}Demonstration Data}{3}{appendix.A}%
+\contentsline {subsection}{\numberline {A.1}Data Files}{3}{subsection.A.1}%
+\contentsline {subsection}{\numberline {A.2}Utilities to Load the Data}{3}{subsection.A.2}%
+\contentsline {subsection}{\numberline {A.3}Fields}{4}{subsection.A.3}%
+\contentsline {section}{\numberline {B}Generative Model}{6}{appendix.B}%
