@@ -795,3 +795,18 @@ what it means. Open tasks are in todo.txt.
   Done:   --skip-foundation-pose and the marker-only path are removed from run_pose_pipeline.py; the smoothed
           trajectory is always built from FoundationPose. trajectory_foundation_pose.npz is therefore always written.
   Checked: trial1 rerun, trajectory_smoothed.npz identical.
+
+2027-01-02  Everything needed for learning is in actions.npz
+  Decided (owner): "i would like to have all info necssary for learning in one place so in actions.npz"; on the
+          different lengths of actions: "you have a dictionary why do you need the array size to be the same?";
+          trajectory_smoothed.npz is kept as a separate file too.
+  Done:   actions.npz holds each action's part of the smoothed trajectory under its own keys,
+          "action_<index>/<field>" (e.g. action_03/T_canvas_tip, shape (frames of that action, 4, 4)); no padding.
+          Fields: time_s, frame_number, observed, T_canvas_tip, tip_m, tip_quat_xyzw, T_canvas_tool,
+          contact_probability, tip_sigma_m, tip_cov, mark_distance_mm; plus tip_in_tool_m once.
+          load_actions(pose_dir) reads actions.npz alone (the `estimator` argument is gone; the per-frame fields of
+          a sample are now the smoothed ones, so tip_smooth_m, tilt_deg, heading_deg, contact, valid are gone).
+  Checked: both trials rerun. Old fields of actions.npz and trajectory_smoothed.npz unchanged; for every action
+          and field the loader returns exactly rows start_row..end_row of the smoothed file. 18 actions of
+          39-126 frames (trial1), 20 of 28-194 (trial2); file 1.8 / 2.2 MB.
+  Open:   the motion between actions is only in trajectory_smoothed.npz.

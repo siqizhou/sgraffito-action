@@ -57,6 +57,7 @@ from pose.tool_model import ToolModel, build_mesh, calibrate_tip, measure_handle
 from pose.trajectory import build_trajectory, camera_timeline, on_timeline, smoothed_arrays  # noqa: E402
 from actions import (align_tip, carving_times, detect_actions, estimator_agreement, map_mm_per_px,  # noqa: E402
                      mark_distance, mark_points, measure_depth)
+from actions.dataset import PER_FRAME  # noqa: E402
 
 
 def run(recording_path: str, config: PipelineConfig, mesh_parts: str = "cube", force: bool = False,
@@ -79,8 +80,8 @@ def run(recording_path: str, config: PipelineConfig, mesh_parts: str = "cube", f
     estimates = {"markers": marker_poses, "foundation_pose": fp_result.T_cam_tool}  # each (N, 4, 4) T_cam_tool
     actions, depth, carved = stage_actions(recording, canvas, cache)
     trajectories = stage_trajectory(recording, canvas, tool, estimates, actions, config, out)
-    stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out)
-    agreement = stage_actions_file(recording, canvas, trajectories, actions, depth, out)
+    smoothed = stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out)
+    agreement = stage_actions_file(recording, canvas, trajectories, smoothed, actions, depth, out)
     return stage_page(recording_path, recording, canvas, tool, faces, estimates, trajectories, fp_result, mesh,
                       actions, depth, agreement, cache)
 
@@ -217,13 +218,13 @@ def stage_trajectory(recording, canvas, tool, estimates, actions, config, out: P
     return trajectories
 
 
-def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: Path) -> None:
+def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: Path) -> dict:
     """Stage 7, the trajectory to use: one estimate from FoundationPose's tool pose, smooth motion, and the
     canvas as it was seen frame by frame (pose/smoother.py).
     The estimators are not combined: they look at the same images, so their errors are not independent, and
     a tool without markers has the tracker alone. It is made for every frame the camera took:
     the ones the recorder dropped have no pose measurement, but the tool moved and carved in them all the
-    same. Writes trajectory_smoothed.npz into `out`."""
+    same. Writes trajectory_smoothed.npz into `out` and returns its fields."""
     n, marks = len(recording), mark_points(actions, canvas)
     times, numbers, recorded = camera_timeline(recording.times_s, recording.frame_numbers)
     action_id = on_timeline(actions.action_id, recorded, 0)
@@ -243,19 +244,26 @@ def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: 
           + f"{int(carving[recorded].sum())}/{n} recorded frames and "
           + f"{int(carving[~recorded].sum())}/{int((~recorded).sum())} dropped ones "
           + "-> trajectory_smoothed.npz")
+    return {**per_frame, **once}
 
 
-def stage_actions_file(recording, canvas, trajectories, actions, depth, out: Path):
-    """Stage 7, per action: writes actions.npz into `out`: one entry per action, and the front-view maps of
-    the canvas. Returns how well the estimators agree per action (`actions.ActionAgreement`), or None when
+def stage_actions_file(recording, canvas, trajectories, smoothed, actions, depth, out: Path):
+    """Stage 7, per action: writes actions.npz into `out`, everything needed to learn from: one entry per action,
+    each action's part of the smoothed trajectory (`smoothed`: the fields of trajectory_smoothed.npz) under the
+    keys "action_<index>/<field>" (actions differ in length, so each has its own arrays), and the front-view
+    maps of the canvas. Returns how well the estimators agree per action (`actions.ActionAgreement`), or None when
     there is only one estimator and so nothing to compare."""
     found = actions.actions
     tips = [trajectory.tip for trajectory in trajectories.values()]
     agreement = estimator_agreement(actions, tips[0], tips[-1]) if len(tips) == 2 else None
     unknown = np.full(len(found), np.nan)
     row = np.flatnonzero(camera_timeline(recording.times_s, recording.frame_numbers)[2])  # of a recorded frame
+    rows = {s.index: slice(row[s.start_frame], row[s.end_frame] + 1) for s in found}
     np.savez_compressed(
         out / "actions.npz",
+        **{f"action_{index:02d}/{field}": smoothed[field][part]
+           for index, part in rows.items() for field in PER_FRAME},
+        tip_in_tool_m=smoothed["tip_in_tool_m"],
         index=[s.index for s in found], start_frame=[s.start_frame for s in found],
         end_frame=[s.end_frame for s in found],
         start_row=[row[s.start_frame] for s in found], end_row=[row[s.end_frame] for s in found], start_s=[s.start_s for s in found], end_s=[s.end_s for s in found],

@@ -18,7 +18,7 @@ millimetres, poses and tips in metres, times in seconds. Maps are front views of
 | `grooves.py` | The centre line of each action's groove (`mark_lines`), cut into pieces with the time each was carved (`pieces`). | the smoother (stage 7), evaluation |
 | `agreement.py` | Per action, how far apart two tip estimates are (`estimator_agreement`). | stage 7, `actions.npz` |
 | `carved.py` | The canvas a trajectory would carve (`render`) against the canvas the camera saw (`seen`): missed and false contact (`residual`). | evaluation |
-| `dataset.py` | One learning sample per action, read back from the saved files (`load_actions`). | training code, the HTML page |
+| `dataset.py` | One learning sample per action, read back from `actions.npz` alone (`load_actions`). | training code, the HTML page |
 
 ## How to run
 

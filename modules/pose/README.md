@@ -61,7 +61,9 @@ pose/trajectory_smoothed.npz      the one to use: one estimator, smooth motion a
                                   Once: `tip_in_tool_m`, `surface_tilt` (the clay is not exactly z = 0)
 pose/actions.npz                  per action: time span (`start_frame`..`end_frame` in the recording,
                                   `start_row`..`end_row` in trajectory_smoothed.npz), position, cut depth,
-                                  estimator agreement;
+                                  estimator agreement; each action's part of the smoothed trajectory under
+                                  the keys `action_<index>/<field>` (e.g. `action_03/T_canvas_tip`), so this
+                                  one file has everything needed to learn from;
                                   plus front-view maps of the canvas: image before and after,
                                   which action each mark belongs to, height above the marker plane
 

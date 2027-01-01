@@ -1,7 +1,7 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-02 01:00 (machine clock)
+Last updated: 2027-01-02 01:40 (machine clock)
 
 GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator, working without the
@@ -20,6 +20,8 @@ RUNNING (started 2027-01-02 ~01:00, owner: "for motion capture, i was about to a
   If the session died: both agents are gone; rerun the briefs. Their kept results go to
   data/agent_results/{mocap_repo,trial3}/. On a report: rerun the check myself, look at the figures, findings,
   show the owner, commit, push.
+  DONE 01:40: actions.npz holds each action's smoothed poses (keys action_NN/<field>); load_actions reads that
+  file alone (findings, last entry).
   DONE just before: one smoothed file (47df6c5), FoundationPose always runs (83089e3), all replay videos of
   trials 1-2 rebuilt from the one-estimator trajectory (data/trial{1,2}/pose/replay_{heightfield,physics}.mp4).
   Older notes below say "Nothing is running": Clean-up round 2 is committed (b3efa3a, e9e32e4, 34be70a) and the rename to "action" is
