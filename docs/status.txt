@@ -1,7 +1,7 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-02 00:20 (machine clock)
+Last updated: 2027-01-02 00:45 (machine clock)
 
 GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator, working without the
@@ -11,9 +11,9 @@ GOAL RIGHT NOW
   clay models behind one interface (heightfield carve and physics), physics preferred.
 
 RUNNING
-  Nothing is running. Clean-up round 2 is committed (b3efa3a, e9e32e4, 34be70a). The rename to "action" is
-  applied to the code and notes; its check on both trials was running when this was written (see findings, last
-  entry, and `git log` for whether it was committed). Working copies: /home/siqizhou/second_ssd/cleanup2/ (can go).
+  Nothing is running. Clean-up round 2 is committed (b3efa3a, e9e32e4, 34be70a) and the rename to "action" is
+  committed (b5332f7), both checked on both trials (values identical) and pushed. data/trial{1,2}/pose/ hold
+  actions.npz and cache/6_actions.pkl. Working copies in /home/siqizhou/second_ssd/cleanup2/ can be deleted.
   Dates: findings entries marked "2027-01-02" were written the same evening (machine clock 2027-01-01).
   Scratch root of this session: /tmp/claude-1000/s/590811535916/scratchpad/ (old: .../469672022826/scratchpad/,
   holds the only Python with matplotlib + OpenCV + SciPy together, agent_mpm/env, used by the physics figures).
