@@ -6,9 +6,9 @@
     video     per pixel of the same front view, until when the camera saw it clean and from when it saw it
               marked (timing.py: the hand and the tool are masked by depth; clay never loses a mark, so a
               pixel seen clean at some time was clean at all times before, and one seen marked stays marked).
-    residual  at any frame time, both ways:
-              missed contact   a pixel is seen marked, and the render has not carved it yet
-              false contact    a pixel is rendered carved, and it is seen clean then or later
+    residual  both ways, each pixel judged at the time the camera saw it:
+              missed contact   a pixel is seen marked, and the render has not carved it by then
+              false contact    a pixel is rendered carved, and it is seen clean afterwards
 
 Everything is on the grid of `StrokeResult.stroke_map` (row 0 = top of the canvas); times in seconds.
 """
@@ -82,14 +82,11 @@ def seen(strokes: StrokeResult, carved: CarvingTimes, canvas, width_mm: float,
     return np.where(inside, clean, -np.inf), np.where(inside, marked, np.inf)
 
 
-def residual(carved_s: np.ndarray, clean_s: np.ndarray, marked_s: np.ndarray,
-             time: float | None = None) -> tuple[np.ndarray, np.ndarray]:
-    """The render against the video at one `time`, two bool maps: missed contact (seen marked by then, not
-    yet carved in the render) and false contact (carved in the render by then, seen clean then or later).
-    Without `time`: the same over the whole recording, i.e. at the time each pixel was seen."""
-    if time is None:
-        return marked_s < carved_s, carved_s < clean_s
-    return (marked_s <= time) & (carved_s > time), (carved_s <= time) & (time <= clean_s)
+def residual(carved_s: np.ndarray, clean_s: np.ndarray, marked_s: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The render (`render`) against the video (`seen`), two bool maps of the front view: missed contact
+    (the pixel was seen marked before the render carves it) and false contact (the render carves the pixel
+    before the time it was last seen clean)."""
+    return marked_s < carved_s, carved_s < clean_s
 
 
 def pixel_mm(strokes: StrokeResult, canvas) -> np.ndarray:

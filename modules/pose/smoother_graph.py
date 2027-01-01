@@ -1,5 +1,6 @@
 """The GTSAM side of the smoother (smoother.py): the names of the unknowns, the solver, the factors GTSAM
-does not have ready-made, and the tip with its uncertainty from a solved graph.
+does not have ready-made, the two graphs (`pose_graph` for step 1, `carving_graph` for step 2), and the tip
+with its uncertainty from a solved graph.
 
 A hand-written factor is a function `error(this, values, H)`. It returns the factor's error vector at the
 current `values` and, when `H` is given, fills `H[i]` with the derivative of the error by the factor's i-th
@@ -13,6 +14,9 @@ from functools import partial
 import gtsam
 import numpy as np
 from gtsam import Pose3
+
+from .geometry import has_pose
+from .smoother_carving import Clay, mark_at
 
 # GTSAM names every unknown with a key.
 X = partial(gtsam.symbol, "x")                # X(k): tool pose in the canvas frame at frame k
@@ -62,11 +66,12 @@ def measurement_error(k: int, j: int, Z_inverse: Pose3):
     return error
 
 
-def carving_error(k: int, centre_xy: np.ndarray, end_m: float, groove=None):
+def carving_error(k: int, centre_xy: np.ndarray, end_m: float, groove: tuple | None):
     """While carving in frame k: the height of the tip above the (slightly tilted) clay surface and, if the
-    stroke's `groove` (strokes/grooves.py) is known, its distance from the centre line: across it, and beyond
-    where it ends (`end_m`: how exactly the end of a mark is known). The surface is z = tilt . (xy - centre_xy)."""
-    tree, centre, across, along = (groove or (None,) * 4)[:4]
+    mark is known (`groove`, from `smoother_carving.mark_at`; None for a stroke without marks), its distance
+    from the centre line: across it, and beyond where it ends (`end_m`: how exactly the end of a mark is
+    known). The surface is z = tilt . (xy - centre_xy)."""
+    tree, centre, across, along = groove or (None,) * 4
 
     def error(this, values, H):
         point, d_pose, d_tip = tip_of(values.atPose3(X(k)), values.atPoint3(TIP))
@@ -96,6 +101,50 @@ def tip_at_error(k: int, rows: np.ndarray, target: np.ndarray):
             H[0], H[1] = rows @ d_pose, rows @ d_tip
         return rows @ point - target
     return error
+
+
+def pose_graph(times: np.ndarray, measurements: dict[str, np.ndarray], models: dict,
+               acceleration: np.ndarray) -> gtsam.NonlinearFactorGraph:
+    """Step 1's graph: a motion factor between neighbouring frames (white-noise acceleration of variance
+    density `acceleration`, (6,): rotation, translation), and a factor per measured pose (`measurements`:
+    per estimator (n, 4, 4), NaN where missing; `models`: per estimator its GTSAM noise model)."""
+    graph = gtsam.NonlinearFactorGraph()
+    for k in range(len(times) - 1):
+        graph.add(gtsam.WnoaMotionFactorPose3(gtsam.StateData(X(k), V(k), times[k]),
+                                              gtsam.StateData(X(k + 1), V(k + 1), times[k + 1]), acceleration))
+    for j, (name, T) in enumerate(measurements.items()):
+        for k in np.nonzero(has_pose(T))[0]:
+            Z = Pose3(T[k])
+            graph.add(gtsam.PriorFactorPose3(X(k), Z, robust(models[name])) if j == 0 else
+                      gtsam.CustomFactor(robust(models[name]), [X(k), O(j)], measurement_error(k, j, Z.inverse())))
+    return graph
+
+
+def carving_graph(base, path, times, state, carver, clay: Clay) -> gtsam.NonlinearFactorGraph:
+    """M step's graph: step 1's graph and the calibration, plus
+    - per frame and mark it may be carving, a carving factor against that mark as it exists at that time,
+      weighted by the probability of it (`state`, from `smoother_carving.carving_states`);
+    - per piece of every mark, a coverage factor on the frame that carved it (`carver`): the piece lies
+      on the path carved then. `path`: (n, 2) the tip per frame, current solution."""
+    graph = gtsam.NonlinearFactorGraph(base)
+    for k, mark in np.argwhere(state[:, 1:] > 1e-3):             # below 1 in 1000 a factor has no weight: left out
+        groove = mark_at(clay, mark, times[k])
+        sigmas = np.sqrt(clay.variance[:1 if groove is None else 3] / state[k, mark + 1])
+        graph.add(gtsam.CustomFactor(gtsam.noiseModel.Diagonal.Sigmas(sigmas), [X(k), TIP, TILT],
+                                     carving_error(k, clay.centre_xy, clay.end, groove)))
+    carving = np.r_[state[:, 0] < 0.5, False]                    # the False: frame -1 and frame n are not carving
+    for piece, k in zip(clay.pieces, carver):
+        if k >= 0:
+            back, forth = (k - 1 if carving[k - 1] else k), (k + 1 if carving[k + 1] else k)
+            along = (path[forth] - path[back]) / max(np.linalg.norm(path[forth] - path[back]), 1e-9)
+            ahead = (piece - path[k]) @ along
+            if (ahead > 0 and forth != k) or (ahead < 0 and back != k):
+                rows = np.array([[-along[1], along[0], 0.0]])    # beside the path: distance across it
+            else:
+                rows = np.eye(3)[:2]                             # the path ends short of it: all of the distance
+            noise = robust(gtsam.noiseModel.Isotropic.Sigma(len(rows), clay.groove_sigma))
+            graph.add(gtsam.CustomFactor(noise, [X(k), TIP], tip_at_error(k, rows, rows[:, :2] @ piece)))
+    return graph
 
 
 def tips(graph, values, n: int) -> tuple[np.ndarray, np.ndarray]:

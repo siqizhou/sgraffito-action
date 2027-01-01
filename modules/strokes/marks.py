@@ -52,6 +52,17 @@ class StrokeConfig:
 
 
 @dataclass
+class MarkOnsets:
+    """Steps 1-3: the mark pixels of the finished canvas and when each appeared."""
+    marks: np.ndarray        # front view, True on mark pixels
+    rows: np.ndarray         # the clearly marked pixels used for timing...
+    cols: np.ndarray
+    onset: np.ndarray        # ...and the first frame in which each looks like a mark
+    clean_rgb: np.ndarray    # front view of the canvas before the first stroke...
+    finished_rgb: np.ndarray  # ...and after the last
+
+
+@dataclass
 class Stroke:
     """One stroke: when it was drawn and where its mark is."""
     index: int               # 1-based, in drawing order
@@ -122,17 +133,6 @@ def _smooth(rgb: np.ndarray) -> np.ndarray:
     return cv2.GaussianBlur(rgb.astype(np.float32), (0, 0), 3)
 
 
-@dataclass
-class MarkOnsets:
-    """Steps 1-3: the mark pixels of the finished canvas and when each appeared."""
-    marks: np.ndarray        # front view, True on mark pixels
-    rows: np.ndarray         # the clearly marked pixels used for timing...
-    cols: np.ndarray
-    onset: np.ndarray        # ...and the first frame in which each looks like a mark
-    clean_rgb: np.ndarray    # front view of the canvas before the first stroke...
-    finished_rgb: np.ndarray # ...and after the last
-
-
 def detect_strokes(recording, canvas, config: StrokeConfig | None = None) -> StrokeResult:
     """All strokes of a recording (steps 1-4 of the module docstring)."""
     config = config or StrokeConfig()
@@ -194,9 +194,8 @@ def strokes_from_onsets(onsets: MarkOnsets, times: np.ndarray, config: StrokeCon
     """Step 4: group the mark pixels into strokes by when they appeared. `times`: (N,) frame times, seconds."""
     marks, rows, cols, onset = onsets.marks, onsets.rows, onsets.cols, onsets.onset
     n, height = len(times), marks.shape[0]
-    px = lambda mm: mm / config.mm_per_px
 
-    # 4. Strokes: intervals where mark pixels appear quickly, i.e. the mark level climbs.
+    # Intervals where mark pixels appear quickly, i.e. the mark level climbs.
     mark_level = np.searchsorted(np.sort(onset), np.arange(n), side="right")
     half = config.growth_window_s / 2
     before = np.searchsorted(times, times - half, side="left")
@@ -207,7 +206,7 @@ def strokes_from_onsets(onsets: MarkOnsets, times: np.ndarray, config: StrokeCon
     edges = np.flatnonzero(np.diff(np.r_[False, drawing, False]))
     intervals = [[int(a), int(b) - 1] for a, b in zip(edges[::2], edges[1::2])]
     # Which connected mark each timing pixel sits on, to recognise drawing that resumes on the same mark.
-    reach = 2 * int(round(px(config.same_mark_mm))) + 1
+    reach = 2 * int(round(config.same_mark_mm / config.mm_per_px)) + 1
     _, mark_labels = cv2.connectedComponents(
         cv2.morphologyEx(marks.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((reach, reach), np.uint8)))
     mark_of_pixel = mark_labels[rows, cols]

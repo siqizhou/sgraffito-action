@@ -60,6 +60,7 @@ NEAR_SURFACE_M = 0.003      # "fixed" contact: the first estimator's tip is this
 GROOVE_HALF_MM = 2.25       # half the mark width: the tip may be anywhere across the groove
 REACH_MM = 2.0              # a mark pixel is covered if the carving path passes this close
 OFF_MM = 3.0                # a carving frame is off the marks if no mark pixel is this close
+BURST_S = 0.5               # a frame is "burst" if it is within this long of a dropped camera frame
 START_MM = 15.0             # "the start of a stroke": this much of its mark, from the end that was carved first
 
 
@@ -75,17 +76,31 @@ def load(recording_path: str) -> dict:
     marks = mark_points(strokes, canvas)
     grooves, groove_sigma = mark_lines(marks)
     width_mm = np.sqrt(12) * groove_sigma * 1e3           # of the marks, so of the plate that carved them
-    gaps = times[recorded][1:][np.diff(times[recorded]) > 1.5 * np.median(np.diff(times))]    # times after dropped frames
+    recorded_s = times[recorded]
+    gaps = recorded_s[1:][np.diff(recorded_s) > 1.5 * np.median(np.diff(times))]      # times just after dropped frames
     near_surface = np.abs(tracks[names[0]]["tip_smooth_m"][:, 2]) < NEAR_SURFACE_M
     return dict(times=times, stroke_id=stroke_id, recorded=recorded, tip_in_tool=cache.load("4_tool_model").tip,
                 measurements={name: on_timeline(track["T_canvas_tool"], recorded) for name, track in tracks.items()},
                 marks=marks, carved_s=carved.interval_s, pieces=pieces(grooves, carved.interval_s, groove_sigma),
                 centre_mm=np.concatenate([groove.centre for groove in grooves.values()]) * 1e3,
                 across=np.concatenate([groove.across for groove in grooves.values()]),
-                burst=np.array([np.any(np.abs(gaps - t) < 0.5) for t in times]),
+                burst=np.array([np.any(np.abs(gaps - t) < BURST_S) for t in times]),
                 fixed=on_timeline(near_surface, recorded, False) & (stroke_id > 0), width_mm=width_mm,
                 seen=seen(strokes, carved, canvas, width_mm), mm_per_px=map_mm_per_px(canvas, strokes.stroke_map.shape),
                 regions=regions(marks, carved.interval_s, stroke_id, recorded, pixel_mm(strokes, canvas)))
+
+
+def carving_frames(tip: np.ndarray, contact: np.ndarray) -> np.ndarray:
+    """(n,) bool: the frames that count as carving, i.e. carving is more likely than not and the tip is
+    estimated. `tip`: (n, 3) metres, NaN where not estimated; `contact`: (n,) probability."""
+    return (contact > 0.5) & np.isfinite(tip[:, 0])
+
+
+def along_mark(points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Where each mark pixel is along its mark: (n,) its position along the mark's long direction, measured
+    from the middle of the mark (mm), and that direction, (2,). `points`: (n, 2) mark pixels, mm."""
+    axis = np.linalg.svd(points - points.mean(0), full_matrices=False)[2][0]
+    return (points - points.mean(0)) @ axis, axis
 
 
 def regions(marks, carved_s, stroke_id, recorded, pixels_mm) -> dict[str, np.ndarray]:
@@ -96,7 +111,7 @@ def regions(marks, carved_s, stroke_id, recorded, pixels_mm) -> dict[str, np.nda
     points, first, burst = [], [], []
     for index, mark in marks.items():
         if len(mark) >= 3:
-            along = (mark - mark.mean(0)) @ np.linalg.svd(mark - mark.mean(0), full_matrices=False)[2][0]
+            along = along_mark(mark)[0]
             if np.polyfit(along, carved_s[index][:, 1], 1)[0] < 0:
                 along = -along                             # the mark was carved from its other end
             points.append(mark)
@@ -112,7 +127,7 @@ def render_residual(tip: np.ndarray, contact: np.ndarray, T_canvas_tool: np.ndar
     """The render of a trajectory against the video (strokes/carved.py), maps of the front view: when the
     render carves each pixel, and the two residuals, missed contact and false contact.
     `tip`: (n, 3) metres; `contact`: (n,) probability; `T_canvas_tool`: (n, 4, 4); `times`: (n,) seconds."""
-    carving = (contact > 0.5) & np.isfinite(tip[:, 0])
+    carving = carving_frames(tip, contact)
     carved_s = render(tip[:, :2] * 1e3, times, carving, plate_directions(T_canvas_tool, tip, carving),
                       data["width_mm"], data["seen"][0].shape, data["mm_per_px"])
     return (carved_s, *residual(carved_s, *data["seen"]))
@@ -132,7 +147,7 @@ def carving_steps(tip: np.ndarray, contact: np.ndarray, times: np.ndarray, burst
     row: the sideways part of the tip's step, mm (across the mark nearest to where the step starts), and,
     where the frame before is carving too, the tip acceleration over the three frames, m/s2.
     `tip`: (n, 3) metres; `contact`: (n,) probability; `times`: (n,) seconds; `burst`: (n,) bool."""
-    on = (contact > 0.5) & np.isfinite(tip[:, 0])
+    on = carving_frames(tip, contact)
     pair, velocity = on[:-1] & on[1:], np.diff(tip, axis=0) / np.diff(times)[:, None]
     across = data["across"][cKDTree(data["centre_mm"]).query(np.nan_to_num(tip[:-1, :2]) * 1e3)[1]]
     sideways = np.abs((np.diff(tip[:, :2], axis=0) * across).sum(1)) * 1e3
@@ -144,7 +159,8 @@ def carving_steps(tip: np.ndarray, contact: np.ndarray, times: np.ndarray, burst
 def print_steps(steps: dict) -> None:
     """Print `carving_steps`: per split, the 99th percentile and the largest of each."""
     for name, (sideways, acceleration) in steps.items():
-        print(f"  carving steps      {name:5s}  sideways p99 {np.percentile(sideways, 99):5.2f}  max {sideways.max():5.2f} mm"
+        print(f"  carving steps      {name:5s}  sideways p99 {np.percentile(sideways, 99):5.2f}  "
+              f"max {sideways.max():5.2f} mm"
               f"   acceleration p99 {np.percentile(acceleration, 99):6.1f}  max {acceleration.max():6.1f} m/s2"
               f"   ({len(sideways)} steps)")
 
@@ -168,8 +184,7 @@ def coverage(tip: np.ndarray, contact: np.ndarray, data: dict) -> tuple[dict, di
     two (pieces,) bool arrays. Also the share of carving frames that are off every mark.
     `tip`: (N, 3) metres; `contact`: (N,) probability; `data`: from `load`."""
     times, stroke_id, marks = data["times"], data["stroke_id"], data["marks"]
-    on = (contact > 0.5) & np.isfinite(tip[:, 0])
-    xy = tip[:, :2] * 1e3
+    on, xy = carving_frames(tip, contact), tip[:, :2] * 1e3
     path, path_time = [xy[on]], [times[on]]
     for k in np.nonzero(on[:-1] & on[1:])[0]:             # fill in between neighbouring carving frames, every 0.5 mm
         steps = int(np.linalg.norm(tip[k + 1, :2] - tip[k, :2]) * 1e3 / 0.5)
@@ -182,8 +197,7 @@ def coverage(tip: np.ndarray, contact: np.ndarray, data: dict) -> tuple[dict, di
     for index, points in marks.items():
         if len(points) < 3:
             continue
-        axis = np.linalg.svd(points - points.mean(0), full_matrices=False)[2][0]     # the mark's long direction
-        along = (points - points.mean(0)) @ axis
+        along, axis = along_mark(points)
         frames = np.nonzero((stroke_id == index) & np.isfinite(tip[:, 0]))[0]
         if len(frames) > 2 and np.polyfit(frames, (xy[frames] - points.mean(0)) @ axis, 1)[0] < 0:
             along = -along                                 # the tip moved the other way along the mark
@@ -198,18 +212,12 @@ def coverage(tip: np.ndarray, contact: np.ndarray, data: dict) -> tuple[dict, di
     return per_stroke, per_piece, float(off.mean()) if on.any() else 0.0
 
 
-def evaluate(recording_path: str, pool: Pool) -> None:
-    """Fit, measure and print everything listed in the module docstring for one recording."""
-    data = load(recording_path)
-    stroke_id, marks, burst = data["stroke_id"], data["marks"], data["burst"]
-    (full, seconds), *folds = pool.map(fit, [(recording_path, fold) for fold in range(-1, FOLDS)])
-    recorded = data["recorded"]
-    print(f"== {recording_path}: tip in tool {np.round(full.tip_in_tool_m * 1e3, 2)} mm, carving in "
-          f"{int((full.contact > 0.5)[recorded].sum())} frames, {int(np.isnan(full.tip_m[recorded, 0]).sum())} frames "
-          f"not estimated; dropped frames: carving in {int((full.contact > 0.5)[~recorded].sum())} of "
-          f"{int((~recorded).sum())}")
-
-    # Held out: every stroke's frames from the fit that did not see that stroke's marks.
+def held_out(full: Smoothed, folds: list[tuple[Smoothed, float]], data: dict) -> tuple:
+    """The results on marks the fit did not see: every stroke's frames taken from the fold that hid that
+    stroke's marks (other frames from the fit with all marks, `full`). Returns the tip (N, 3), the carving
+    probability (N,) and the tip covariance (N, 3, 3) put together that way, and per stroke its masks from
+    `coverage` (mark pixels, pieces) in the fit that hid it."""
+    stroke_id = data["stroke_id"]
     tip, contact, cov = full.tip_m.copy(), full.contact.copy(), full.tip_cov.copy()
     held_coverage, held_pieces = {}, {}
     for fold, (result, _) in enumerate(folds):
@@ -218,6 +226,20 @@ def evaluate(recording_path: str, pool: Pool) -> None:
         per_stroke, per_piece, _ = coverage(result.tip_m, result.contact, data)
         held_coverage.update({index: masks for index, masks in per_stroke.items() if index % FOLDS == fold})
         held_pieces.update({index: masks for index, masks in per_piece.items() if index % FOLDS == fold})
+    return tip, contact, cov, held_coverage, held_pieces
+
+
+def evaluate(recording_path: str, pool: Pool) -> None:
+    """Fit, measure and print everything listed in the module docstring for one recording."""
+    data = load(recording_path)
+    stroke_id, marks, burst, recorded = data["stroke_id"], data["marks"], data["burst"], data["recorded"]
+    (full, seconds), *folds = pool.map(fit, [(recording_path, fold) for fold in range(-1, FOLDS)])
+    print(f"== {recording_path}: tip in tool {np.round(full.tip_in_tool_m * 1e3, 2)} mm, carving in "
+          f"{int((full.contact > 0.5)[recorded].sum())} frames, {int(np.isnan(full.tip_m[recorded, 0]).sum())} frames "
+          f"not estimated; dropped frames: carving in {int((full.contact > 0.5)[~recorded].sum())} of "
+          f"{int((~recorded).sum())}")
+
+    tip, contact, cov, held_coverage, held_pieces = held_out(full, folds, data)
     distance = mark_distance(tip, stroke_id, marks)
     sets = {"fixed": data["fixed"], "own": (contact > 0.5) & (stroke_id > 0) & recorded}
     splits = {"all": np.ones(len(burst), bool), "clear": ~burst, "burst": burst}

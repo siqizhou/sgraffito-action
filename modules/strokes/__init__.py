@@ -1,12 +1,13 @@
-"""Find each stroke on the canvas from the marks it leaves, and measure it.
+"""Find each stroke on the canvas from the marks it leaves, and measure it (README.md: how to run).
 
+In pipeline order:
     marks.py       front view of the canvas, mark pixels, when each appeared, strokes, mark positions
-    timing.py      when each mark pixel was carved: last seen clean and first seen marked, hand and tool masked
     depth.py       canvas height above the marker plane, cut depth per stroke
-    agreement.py   per stroke, how far apart the two tip estimators are
-    grooves.py     the centre line of each stroke's groove, from its mark pixels; its pieces and when each was carved
-    carved.py      the canvas a trajectory would carve (render) against the canvas the camera saw (video)
+    timing.py      when each mark pixel was carved: last seen clean and first seen marked, hand and tool masked
     alignment.py   the tip refitted so its path lies on the marks; distance from the tip to the marks
+    grooves.py     the centre line of each stroke's groove, from its mark pixels; its pieces and when each was carved
+    agreement.py   per stroke, how far apart the two tip estimators are
+    carved.py      the canvas a trajectory would carve (render) against the canvas the camera saw (video)
     dataset.py     one learning sample per stroke, read back from the saved files
 """
 
