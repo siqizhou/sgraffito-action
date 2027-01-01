@@ -572,3 +572,12 @@ what it means. Open tasks are in todo.txt.
   Means:  agent 13 started: states at the dropped-frame times (motion prior + canvas terms only), find the cause
           of the missing tops, add a fixed measure to evaluate.py (centre-line coverage by the carving path,
           whole mark / first 15 mm, clear / burst).
+
+2027-01-02  Owner correction: the render-vs-video comparison was asked for and not built
+  The owner asked on 2027-01-01 to compare the render against the video as the signal for missed contacts.
+  What I built instead (agent 11) only dates mark pixels from the video and fits centre-line pieces; nothing is
+  rendered and compared. That is why the missing tops of the marks were not caught.
+  Now required of agent 13: render the carved canvas from the trajectory per frame (plate footprint swept on
+  carving states), compare with the observed canvas per frame on visible pixels, residual both ways (seen marked
+  but not rendered = missed contact; rendered but seen clean = false contact); use it as the fixed measure in
+  evaluate.py and as the mark term of the estimator; show residual maps and a side-by-side video.
