@@ -545,3 +545,15 @@ what it means. Open tasks are in todo.txt.
   in MuJoCo (no clay physics, under 1 s per recording). The MPM speed (180-200x real time) was first measured by
   the prototype, on a GPU shared with other jobs, at 0.5 mm cells and 1/960 s steps. Not an acceptable end
   state: making it fast enough is now a task, not a reason to demote it.
+
+2027-01-02  Why the top of each trial1 groove was missing in the physics renders
+  Asked (owner): why is the top part missing, "I told you to fix this".
+  Found:  the prototype's drive.py played only frames inside the stroke detector's windows
+          (track["stroke"] == index), and those windows open late: stroke 4 window 708..761 but carving from
+          frame 677; stroke 5 819..887 vs 783; stroke 10 1120..1189 vs 1064. The trajectory does carve the whole
+          mark (tip y 292..368 mm for a mark at 291..371 mm). Of 1,091 carving frames in trial1 only 727 are
+          inside stroke windows. So the smoother was fixed but the clay driver still used the late windows.
+          Figure: data/agent_results/mpm/top_missing.png.
+  Means:  clay models are driven from the trajectory's carving frames over the whole recording, never from
+          stroke windows. Told to the running physics agent (12). Also the cause of the "~0.7 coverage" noted
+          in the prototype entry.
