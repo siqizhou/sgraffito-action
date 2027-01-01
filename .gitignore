@@ -1,5 +1,7 @@
 data/
-third_party/
+# Downloads and builds; only the setup script is tracked.
+third_party/*
+!third_party/setup_foundationpose.sh
 
 .DS_Store
 .claude/
@@ -11,5 +13,6 @@ third_party/
 .env.production.local
 .env.development
 .env.test
-.env.productionthird_party/
+.env.production
 *.pyc
+*.db3
