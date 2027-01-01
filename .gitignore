@@ -19,3 +19,15 @@ third_party/*
 .env.production
 *.pyc
 *.db3
+
+.aux
+.log
+.out
+.toc
+.bbl
+.blg
+.fls
+.fdb_latexmk
+.synctex.gz
+.synctex(busy).gz
+.synctex.gz(busy)
