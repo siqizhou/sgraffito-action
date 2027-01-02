@@ -29,6 +29,8 @@ RUNNING
   Agent D HAS REPORTED (verify_doc/D/report.txt): format right; 5 wrong, 15 imprecise; code findings C1-C4 (fingers in trial 3's finished image). To be challenged by F.
   Agent C HAS REPORTED (verify_doc/C/report.txt): 1 wrong, 7 imprecise; CODE ERROR: marks.py:161 opening with a 2 x 2 kernel shifts the mark mask by 1 px
   (1 mm) right and down; smoothed TCP moves about 0.6 mm. Not fixed: the owner decides (it changes all saved results).
+  Agent A HAS REPORTED (verify_doc/A/report.txt): nothing wrong, 7 imprecise; trial 3 cache: masks and mesh are not those its saved poses came from.
+  Waiting for B, then start F (challenge; also the effect of the corrected mask opening on trial 3).
   OWNER ASLEEP since 2027-01-02 11:40; wants a SUMMARY IN THE MORNING. Table 1 is final (simulation 172.7 s, height map 1.0 s, rendering 105 s).
   main.tex not committed (no word yet); it must not be changed by me beyond what the owner asked.
   RUNNING (owner's go): docs/verification_plan.txt. Frozen document: data/agent_results/verify_doc/main_frozen.tex. Order: agent T (computation
