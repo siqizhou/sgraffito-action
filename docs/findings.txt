@@ -1232,3 +1232,13 @@ what it means. Open tasks are in todo.txt.
           on the saved trajectory: 107 of 8920 frames change, all in the spurious fragments 12 and 15. Saved files of all trials untouched.
           main.tex: no comment lost; only the Section 1.4 paragraph and the action_index row of the appendix were replaced.
   Script: data/agent_results/dots/verify.py.
+
+2027-01-02  "An action is a mark that the tip carved" does not separate marks from pieces on trial 3: not built in
+  Asked:  can carving evidence replace the 50-pixel limit, so that small and close dots are kept?
+  Found:  evidence = frames in which the raw FoundationPose tip is in contact, within one mark width of the candidate, in the range of
+          times at which its pixels were carved. Trials 1-2: real marks >= 8 frames, specks <= 1. Trial 3: the 13 lines have 25-825, but
+          six false pieces (10-133 pixels, beside the lines) have 22-64; 24 other pieces have 0-5. No threshold separates them.
+  Means:  the grouping per connected mark stays out of the code. Dots < 8 mm or < 0.5 s apart are still not supported.
+  Open:   whether the six pieces belong to the stroke beside them (most small pieces lie 1-5 mm from a line; not checked). A real
+          recording of dots, or the force/torque sensor, would decide more than further work on trial 3.
+  Script: data/agent_results/dots/confirm.py.

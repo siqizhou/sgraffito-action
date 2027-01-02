@@ -13,14 +13,10 @@ RUNNING
   Agent 22 finished the figure action_segmentation.png (findings); it is Figure 5 of main.tex, in Section 1.4 (owner asked), at
   0.88 of the line width so that the end of the section fits below it. The section also has three details more (owner asked).
   Backups main_before_segmentation_text.tex, main_before_segmentation_figure2.tex in the scratchpad.
-  Dots (owner asked): carving_frames fixed; main.tex committed. NOW (owner: yes): an action is a mark that the tip carved, grouping per
-  connected mark, no pixel limit; being evaluated in data/agent_results/dots/ (todo.txt) (backup
+  Dots (owner asked): carving_frames fixed; main.tex committed. (backup
   main_before_dot_fix.tex). 
-  The grouping per connected mark lives only in data/agent_results/dots/experiment/modules (a patched copy); the repo's code is the
-  committed one. Alone it gives 27 actions on trial 3. Test for "only if the tip carved it" (confirm.py, raw FoundationPose tip in contact
-  within a mark width, in the range of times at which the candidate was carved): trials 1-2, every real mark >= 8 frames, every speck <= 1.
-  Running: candidates.py 3 -> candidates3.pkl, then confirm.py 3. The smoother's own result cannot be used: it assumes that every
-  mark it is given was carved. main.tex: shorter Section 1.4 and blue box (with force/torque), Figure 5 at full width; committed (owner: yes).
+  "Only if the tip carved it" fails on trial 3 (findings, last entry): not built in; the repo's code is the committed one. Experiment in
+  data/agent_results/dots/. main.tex is committed. Waiting for the owner: start the agents that verify the document (plan in todo.txt)?
   PAUSED (owner): the animation of the clay simulation for main.tex; a Todo in main.tex marks it. The saved clay
   simulations predate the current trajectory, the GPU is down, and the CPU takes at least 10-15 min per line (estimate).
   How to resume: todo.txt, "Animation of the clay simulation".
