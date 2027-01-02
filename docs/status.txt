@@ -20,6 +20,10 @@ RUNNING
   Text is written under each, comments kept: the smoother paragraph (unknowns T_k, v_k, tip p, tilt s; factors
   (i) motion, (ii) measurement, (iii) priors, (iv) carving, (v) coverage; two-stage solve; marginals) and an
   inline TikZ factor graph (Figure 1, fig:smoother_graph). reference.bib: added dellaert2017factor and gtsam.
+  Also added on the owner's request: Figure "foundation_pose_reliability" (trial 1: frames without an estimate,
+  unrecorded camera frames, rotation jitter of about 1 degree) for their sentence "As shown in Figure ...";
+  image docs/idea_development/figures/foundation_pose_reliability.png, script (git-ignored)
+  data/agent_results/fp_reliability_figure/make_figure.py, run with /home/siqizhou/anaconda3/bin/python.
   The TCP paragraph stays commented out. The owner's % comments are precious: never remove them. Their comments
   were lost once because they were unsaved when I wrote the file; ask them to save before writing.
   Backups: /tmp/claude-1000/s/590811535916/scratchpad/main_before_smoother_text.tex, reference_before_gtsam.bib
