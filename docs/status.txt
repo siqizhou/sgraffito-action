@@ -86,6 +86,7 @@ RUNNING
   Tool-Canvas Simulation: references for MuJoCo, the material point method (MLS-MPM, Hu et al. 2018) and Warp (owner
   asked); reference.bib entries taken from the DOI records and Warp's CITATION.cff. Backups main_before_sim_refs.tex,
   reference_before_sim_refs.bib.
+  Tool-Canvas Simulation: one sentence on the implementation in Warp (owner asked). Backup main_before_mpm_sentence.tex.
   "Tool-Canvas Simulation" and "Action Segmentation" (owner's new subsubsections under TCP Pose Estimation) are
   written from modules/sim and modules/actions; backup main_before_sim_seg.tex in the scratchpad.
   "TCP Pose Estimation" is written (owner: "then describe there"): tip p estimated in the same smoother, prior from
