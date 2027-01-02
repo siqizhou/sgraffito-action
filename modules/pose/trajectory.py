@@ -135,7 +135,7 @@ def build_trajectory(T_canvas_tool: np.ndarray, tip_in_tool: np.ndarray, time_s:
 
 
 def at_frames(sample_s: np.ndarray, values: np.ndarray, frame_s: np.ndarray) -> np.ndarray:
-    """A signal sampled at its own times (`sample_s` (K,) increasing, `values` (K, ...)), brought to the camera
+    """A signal sampled at its own times (`sample_s` (K,) in increasing order, `values` (K, ...)), brought to the camera
     frames: per frame time in `frame_s` (M,), the mean of the signal over one frame interval centred on it,
     the signal taken as straight lines between its samples. For a sensor much faster than the camera this
     averages its samples (picking single ones would alias the noise); for a slower one, or across a gap, it

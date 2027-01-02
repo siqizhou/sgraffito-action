@@ -863,3 +863,18 @@ what it means. Open tasks are in todo.txt.
   Checked: linear test signals with a 0.3 s gap and with a 10-per-second sensor are reproduced to 1e-13; white
           noise at 1000 per second comes out with 0.17 of its spread at 30 frames per second; trial1 runs with
           and without the synthetic file (NaN rows only after the synthetic file ends at 18 s).
+
+2027-01-02  Force/torque code checked harder (owner: "are you sure the code is correct"); three weaknesses fixed
+  Found and fixed:
+          - measurements stored out of time order made every synchronised value NaN (the resampling needs
+            increasing times): read_wrenches now sorts by time stamp;
+          - a driver that leaves its time stamps at zero would have put everything decades before the recording:
+            the recorder's receive time is used then;
+          - a trajectory_force_torque.npz from an earlier run stayed when a later run had no sensor: removed now.
+  Checked (data/agent_results/force_torque/make_hard_bag.py, through the whole pipeline on trial1): a 500/s sensor
+          stored in random order and a 100/s unstamped one, both covering the recording: 0 NaN in all 2378 rows of
+          the 18 actions; against the true mean of the known signals the largest error is 2e-6 and 2e-5 (the
+          straight-line interpolation of a curved signal). Irregular random sampling equals a brute-force integral
+          to 1e-7 with the same NaN rows. Camera timeline spacing is even (0.0333 s), so one frame interval is
+          well defined. Without a sensor: no keys, no file, old fields identical.
+  Still not tested: a real Bota recording (topic, stamps, clock against the camera), big-endian messages, MCAP.

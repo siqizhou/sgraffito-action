@@ -28,10 +28,11 @@ _CDR_HEADER = 4     # bytes before the message content; numbers are aligned rela
 
 @dataclass
 class Wrenches:
-    """All M measurements of one sensor (one topic), in the order they were recorded."""
+    """All M measurements of one sensor (one topic), in the order of their time stamps."""
     topic: str
     frame_id: str              # name of the frame the force and torque are given in (the sensor's own)
-    stamp_s: np.ndarray        # (M,) time the sensor's driver gave the measurement, s since the Unix epoch
+    stamp_s: np.ndarray        # (M,) time the sensor's driver gave the measurement, s since the Unix epoch;
+                               #      the recorder's time if the driver left its stamps at zero
     received_s: np.ndarray     # (M,) time the recorder stored the message, s since the Unix epoch
     force_N: np.ndarray        # (M, 3) force x, y, z
     torque_Nm: np.ndarray      # (M, 3) torque about x, y, z
@@ -58,9 +59,13 @@ def read_wrenches(path: str) -> list[Wrenches]:
         if not rows:
             continue
         decoded = [_decode(data) for _, data in rows]
-        values = np.array([d[2] for d in decoded])
-        found.append(Wrenches(topic=name, frame_id=decoded[0][1], stamp_s=np.array([d[0] for d in decoded]),
-                              received_s=np.array([t for t, _ in rows]) * 1e-9,
+        received = np.array([t for t, _ in rows]) * 1e-9
+        stamps = np.array([d[0] for d in decoded])
+        if not stamps.any():                                  # a driver that does not stamp its messages
+            stamps = received
+        order = np.argsort(stamps, kind="stable")             # messages can be stored slightly out of order
+        values = np.array([d[2] for d in decoded])[order]
+        found.append(Wrenches(topic=name, frame_id=decoded[0][1], stamp_s=stamps[order], received_s=received[order],
                               force_N=values[:, :3], torque_Nm=values[:, 3:]))
     db.close()
     return found
