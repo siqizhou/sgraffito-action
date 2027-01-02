@@ -1,7 +1,7 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-02 01:40 (machine clock)
+Last updated: 2027-01-02 03:00 (machine clock)
 
 GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator, working without the
@@ -20,6 +20,9 @@ RUNNING (started 2027-01-02 ~01:00, owner: "for motion capture, i was about to a
   If the session died: both agents are gone; rerun the briefs. Their kept results go to
   data/agent_results/{mocap_repo,trial3}/. On a report: rerun the check myself, look at the figures, findings,
   show the owner, commit, push.
+  DONE ~03:00: force/torque measurements are saved when recorded (findings, last entry). Its wiring in
+  modules/pose/run_pose_pipeline.py (stage_force_torque, --force-torque) and modules/pose/rgbd.py (start_s) is
+  UNCOMMITTED, mixed with agent 17's edits in those two files: commit it with agent 17's work.
   DONE 01:40: actions.npz holds each action's smoothed poses (keys action_NN/<field>); load_actions reads that
   file alone (findings, last entry).
   DONE just before: one smoothed file (47df6c5), FoundationPose always runs (83089e3), all replay videos of
@@ -113,6 +116,8 @@ HOW TO RUN
   `nvidiareloadnvm` alias brings it back (needs their password).
 
 WAITING ON THE OWNER
+  - Force/torque: how it will be recorded (same ROS 2 recording as the camera or a separate file; sqlite3 or MCAP),
+    whether sensor and camera share a clock, and where the sensor sits on the tool.
   - main.tex, files list: the items for trajectory_smoothed.npz ("each of the F recorded frames") and
     trajectory_smoothed_all.npz are outdated since there is one file now; told the owner, not edited.
   - docs/idea_development/main.tex, data-format appendix: the owner reviews the "Files" part before the loading

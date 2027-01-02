@@ -63,9 +63,14 @@ pose/actions.npz                  per action: time span (`start_frame`..`end_fra
                                   `start_row`..`end_row` in trajectory_smoothed.npz), position, cut depth,
                                   estimator agreement; each action's part of the smoothed trajectory under
                                   the keys `action_<index>/<field>` (e.g. `action_03/T_canvas_tip`), so this
-                                  one file has everything needed to learn from;
+                                  one file has everything needed to learn from; with a force/torque sensor
+                                  also its measurements during each action, `action_<index>/sensor_<k>/<field>`;
                                   plus front-view maps of the canvas: image before and after,
                                   which action each mark belongs to, height above the marker plane
+pose/force_torque.npz             only if a force/torque sensor was recorded (WrenchStamped messages in the
+                                  recording or in the file given with `--force-torque`): every measurement, per
+                                  sensor k under `sensor_<k>/`: `time_s` (recording clock), `stamp_s`,
+                                  `received_s`, `force_N`, `torque_Nm` (sensor frame), `frame_id`, `topic`
 
 pose/cache/                       per-stage results (pose/cache.py); delete a file to redo that stage,
                                   or use --force to redo all of them

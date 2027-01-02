@@ -810,3 +810,31 @@ what it means. Open tasks are in todo.txt.
           and field the loader returns exactly rows start_row..end_row of the smoothed file. 18 actions of
           39-126 frames (trial1), 20 of 28-194 (trial2); file 1.8 / 2.2 MB.
   Open:   the motion between actions is only in trajectory_smoothed.npz.
+
+2027-01-02  Force/torque measurements are saved when a sensor was recorded
+  Asked (owner): "take in f/t measurements when they are available; we are getting bota sensors (check what format
+          is available, just save the measurements when the data is available)".
+  Format: the ROS 2 driver of the Bota sensors publishes geometry_msgs/msg/WrenchStamped (time stamp, frame name,
+          force in N, torque in Nm); the topic name depends on the driver version (e.g. .../bota_wrench or
+          .../ft_sensor_readings/wrench), typically up to 1000 per second. (From the vendor's driver documentation,
+          looked up on the web; not tested on a real sensor: none is here yet.) Recorded with
+          `ros2 bag record -s sqlite3`, this is a .db3 file like the camera's. Newer ROS 2 versions record MCAP
+          by default: that is NOT read; record with -s sqlite3 or convert.
+  Done:   modules/data_parser/wrench.py reads every WrenchStamped topic of a .db3 file, by message type, so no
+          topic name is configured (73 lines, standard library + numpy). run_pose_pipeline.py: stage_force_torque
+          looks in the recording itself, or in the file given with --force-torque, and writes
+          pose/force_torque.npz (per sensor k: sensor_<k>/time_s, stamp_s, received_s, force_N, torque_Nm,
+          frame_id, topic). actions.npz gets each action's measurements under action_<index>/sensor_<k>/{time_s,
+          force_N,torque_Nm}; load_actions returns them as sensor_<k>/<field>. Raw values: sensor frame, sensor
+          rate, no resampling, no transform to the tip, no taring.
+  Checked: a synthetic two-sensor recording (1000 and 100 per second, frame names of different length) written with
+          an independent library (rosbags, in /home/siqizhou/second_ssd/envs/ft_test) is read back exactly (values
+          bit-identical, stamps equal). Trial1 with that file: per-action slices equal the expected ones for all
+          18 actions; every other array of actions.npz identical with and without the sensor; without a sensor no
+          file and no keys. Test script and logs: data/agent_results/force_torque/.
+  Open:   - time: time_s = sensor stamp - camera time of the first frame; right only if the sensor's computer and
+            the camera time stamps share a clock. Motion capture was 4.98 s off, so expect to need a sync check.
+          - the pose of the sensor on the tool is unknown, so nothing is expressed at the tip.
+          - how the owner will record (same ROS 2 bag as the camera? a separate file? MCAP?) is not known.
+          - NOT COMMITTED: the wiring in run_pose_pipeline.py and the one line in rgbd.py sit in files the trial 3
+            agent is changing; they get committed together with its work. wrench.py, dataset.py, READMEs are in.

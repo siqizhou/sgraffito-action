@@ -247,3 +247,6 @@ From clean-up round 2 (proposals, not done)
     SAM 3 with a text phrase, FoundationPose registration from the mask, re-acquisition after gaps; then the
     smoother as it is. Score against the motion capture ground truth (data/agent_results/mocap/out_recording2/).
     One method for all recordings: trials 1-2 must still give the same results.
+
+[x] force/torque measurements saved when recorded (owner, 2027-01-02): done, findings 2027-01-02
+[] force/torque: check the time alignment with the camera on the first real recording; MCAP if the owner records that

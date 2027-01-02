@@ -18,6 +18,9 @@ A sample holds:
                                     False where the recorder dropped the frame and the pose is filled in)
                                     (mark_distance_mm: tip to this action's marks along the canvas; small = aligned)
                                     (T_canvas_tip / tip_quat_xyzw: the tip's orientation, see pose/trajectory.py)
+    forces, if a sensor was recorded  sensor_<k>/time_s, sensor_<k>/force_N, sensor_<k>/torque_Nm: the measurements
+                                    of force/torque sensor k during the action, at the sensor's own rate and in
+                                    its own frame (see pose/run_pose_pipeline.py, stage_force_torque)
     summary                         index, start_s, end_s, centre_mm, extent_mm, cut_depth_mm, groove_height_mm,
                                     surface_height_mm, tip_distance_mm, tip_distance_max_mm, estimators_disagree,
                                     tip_in_tool_m
@@ -56,6 +59,8 @@ def load_actions(pose_dir: str) -> list[dict]:
     for i, index in enumerate(actions["index"]):
         sample = {name: actions[name][i] for name in PER_ACTION}
         sample.update({name: actions[f"action_{index:02d}/{name}"] for name in PER_FRAME})
+        sample.update({key.split("/", 1)[1]: actions[key] for key in actions.files
+                       if key.startswith(f"action_{index:02d}/sensor_")})
         before, after = (canvas_state(actions["canvas_clean_rgb"], actions["canvas_finished_rgb"],
                                       actions["action_map"], done) for done in (index - 1, index))
         sample.update(canvas_before_rgb=before, canvas_after_rgb=after, mark=actions["action_map"] == index,
