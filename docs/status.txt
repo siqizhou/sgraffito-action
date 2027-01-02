@@ -8,7 +8,7 @@ GOAL RIGHT NOW
   smoother, no fusion), working without the ArUco cube, checked against motion capture on trial3.
 
 GPU works again after the reboot (2027-01-02 10:48). Cause of the failures: the driver fails while powering the idle GPU down (kernel log);
-  the owner was given the commands that switch this off; ask whether they ran them. Root disk: 74 GB free (caches moved to
+  the fix (switch runtime power-down off) is postponed by the owner; do not ask again, see todo.txt. Root disk: 74 GB free (caches moved to
   /home/siqizhou/second_ssd/caches/from_home, links left in ~/.cache).
 
 RUNNING
