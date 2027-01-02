@@ -37,6 +37,9 @@ RUNNING
   marker cube model), and where the mask (ArUco silhouette or SAM 3) and the starting poses come from (owner: yes);
   reordered after the owner found it going back and forth: mesh and mask first, then FoundationPose, then initial
   guesses. reference.bib: carion2025sam3 added. Backups main_before_reorder_fp.tex, main_before_fp_mesh.tex, main_before_mask_starts.tex in the scratchpad.
+  Figure fig:tool_meshes (figures/tool_meshes.png: masks, cube mesh, trial 3 first and final mesh, tool body frame) and
+  a paragraph defining the mesh frame added (owner asked). Scripts, git-ignored: data/agent_results/mesh_figure/
+  extract_data.py, draw_panels.py (both $FP_PYTHON), make_figure.py (anaconda). Backup main_before_mesh_figure.tex.
   "Tool-Canvas Simulation" and "Action Segmentation" (owner's new subsubsections under TCP Pose Estimation) are
   written from modules/sim and modules/actions; backup main_before_sim_seg.tex in the scratchpad.
   "TCP Pose Estimation" is written (owner: "then describe there"): tip p estimated in the same smoother, prior from
