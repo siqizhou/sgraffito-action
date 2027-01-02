@@ -1153,3 +1153,11 @@ what it means. Open tasks are in todo.txt.
   Means:  the camera's frame counter tells reliably how many frames are missing and when they were taken. Poses in
           dropped frames have no image behind them; frame_index = -1 marks them.
   Open:   those covariances are known to be too small on trial 3 (see the earlier entry).
+
+2027-01-02  Which starting pose FoundationPose kept (saved tracking results)
+  Found:  frames won by previous / constant velocity / markers / shifted: trial 1 547 / 548 / 423 / 2, trial 2
+          888 / 818 / 729 / 4, trial 3 3722 / 3441 / no markers / 0. The score ranks the poses of one frame only; it is
+          not a confidence and not comparable between frames.
+  Means:  the eight shifted starting poses almost never win.
+  Open:   whether they can be removed without losing the track (needs a run with the GPU); whether the other starting
+          poses end at the same refined pose (their results are not saved).

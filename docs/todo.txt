@@ -271,3 +271,6 @@ From clean-up round 2 (proposals, not done)
 
 [ ] Reuse the star mesh and tool body frame across recordings (as --calibration-from does for the cube), so that
     star demonstrations share one TCP frame (found 2027-01-02; needed before recording more star demonstrations)
+
+[ ] With the GPU back: run the tracking without the eight shifted starting poses; remove them if nothing changes
+    (they won 2, 4 and 0 frames in trials 1, 2 and 3; findings 2027-01-02)
