@@ -42,15 +42,17 @@ step_patch() {
 }
 
 # Everything the modules import: numpy, scipy, opencv (cv2, with the ArUco markers), pillow (PIL),
-# trimesh (reads the tool mesh), gtsam (the smoother's factor graphs). ffmpeg writes the replay video.
+# trimesh (reads the tool mesh), gtsam (the smoother's factor graphs), ezc3d (reads motion capture files,
+# modules/mocap). ffmpeg writes the replay video.
 step_env() {
   if [[ -z "$(env_prefix)" ]]; then
     "$CONDA" create -y -n "$ENV_NAME" -c nvidia/label/cuda-12.8.1 -c conda-forge \
       python=3.11 cuda-toolkit "cmake>=3.24" ninja \
       numpy scipy opencv pillow trimesh pyyaml ffmpeg
   fi
-  # gtsam comes from pip; also added to an env that was made before the smoother needed it.
+  # gtsam and ezc3d come from pip; also added to an env that was made before they were needed.
   "$(env_prefix)/bin/python" -c "import gtsam" 2> /dev/null || "$(env_prefix)/bin/python" -m pip install gtsam==4.3.0
+  "$(env_prefix)/bin/python" -c "import ezc3d" 2> /dev/null || "$(env_prefix)/bin/python" -m pip install ezc3d==1.7.3
 }
 
 step_tensorrt() {

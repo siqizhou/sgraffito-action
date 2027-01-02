@@ -16,7 +16,7 @@
 [x] trial3: mocap-to-camera time and frame alignment (ground truth in data/agent_results/mocap/)
 [] trial3: a model of the star mount (the mocap sphere layout + a measured stick is a start), masks without
    markers (SAM comparison running), run the estimators, score them against the ground truth
-[] move the mocap alignment into the repo (modules/, with ezc3d in the setup script) once the benchmark is wanted
+[x] move the mocap alignment into the repo (modules/, with ezc3d in the setup script) once the benchmark is wanted
 
 # After the best solution is found (owner, 2027-01-01)
 [x] commit it: 8b67633 (pipeline) and 10132b3 (notes), 2027-01-01, not pushed
@@ -236,7 +236,7 @@ From clean-up round 2 (proposals, not done)
 [] remove the `config` parameters nobody passes; decide whether `time_s` stays in the clay interface
 
 # Agents started 2027-01-02 ~01:00 (owner: add the motion capture trajectory file and work on trial 3)
-16. Motion capture file in the repo. Move data/agent_results/mocap/ (align, finalize; not the sensitivity scripts)
+16. FINISHED 2027-01-02. Motion capture file in the repo. Move data/agent_results/mocap/ (align, finalize; not the sensitivity scripts)
     into modules/mocap/ as clean code; one command writes <recording folder>/pose/trajectory_motion_capture.npz:
     one row per camera frame (dropped frames included, mocap covers them), fields named as in
     trajectory_smoothed.npz where they mean the same (time_s, frame_number, observed, frame_index, T_canvas_tool,

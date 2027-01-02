@@ -895,3 +895,25 @@ what it means. Open tasks are in todo.txt.
           (groove/surface heights, tip_distance_*, estimators_disagree, cut depth noise) and the per-estimator
           trajectory files, which still carry tip_m, tip_smooth_m, tilt, heading, contact, mark distance.
   Note:   the agents (16 mocap file, 17 trial 3) were told the new field list.
+
+2027-01-02  Motion capture trajectory file, in the repo (agent 16; checked by me)
+  Done:   modules/mocap/ (10 files, 1363 lines + README) replaces the scratch scripts. One command:
+          $FP_PYTHON modules/mocap/run_mocap.py data/trial3/recording2_realsense.db3 data/trial3/recording2_mc.c3d
+              --body Robotic_Sgrafitto_Prop --sphere-diameter-mm 9.5       (no GPU; 5-8 min, cached 1.4 s)
+          writes pose/trajectory_motion_capture.npz: one row per camera frame (8920 = 8911 recorded + 9 dropped;
+          trial 3 drops almost nothing), minimal fields: time_s, frame_number, observed, frame_index, T_canvas_tool
+          ("tool" = the motion capture body frame), T_canvas_tip, valid, markers_used; once: tip_in_tool_m,
+          T_cam_mocap, clock offset/drift/reference, accuracy figures. Canvas = the pipeline's stage 2 cache.
+          third_party/setup_foundationpose.sh installs ezc3d (script not rerun).
+  Checked by me: against data/agent_results/mocap/out_recording2/ground_truth.npz on the 8911 recorded frames:
+          body position max 0.100 mm (median 0.018), rotation max 0.020 deg, tip max 0.125 mm; frame_index right;
+          poses in the 9 dropped rows continuous (step 3 mm). Overlay looked at: circles on the spheres also in the
+          fastest frames (709 mm/s). Shown: https://claude.ai/artifact/4SZjFcR3N12vaJaApHsM3u
+  Agent's numbers (not rerun by me): held-out 0.80/0.84 mm across the image, 1.72 mm (4.58 p95) along the view,
+          1.01 deg; clock offset 4.98185 s.
+  Why not bit-identical to the old result: the old coarse search had a test that depended on filter rounding
+          (candidate count jumped 1368 -> 1638 for a 1e-7 change); now a threshold EMPTY_LIMIT 0.01; the circle
+          search is seeded. Three runs of the new code give identical arrays.
+  Open:   the coarse search keeps hand-chosen schedules; tip uncertainty (~1.5 mm) not recomputed; the still
+          recording cannot be processed alone any more; run_mocap.py imports stage_canvas from
+          run_pose_pipeline.py (breaks if that import breaks); data/trial3/pose/ is shared by both recordings.

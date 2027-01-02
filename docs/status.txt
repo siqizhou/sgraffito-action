@@ -11,6 +11,7 @@ GOAL RIGHT NOW
   clay models behind one interface (heightfield carve and physics), physics preferred.
 
 RUNNING (started 2027-01-02 ~01:00, owner: "for motion capture, i was about to ask you to add this and work on trial 3")
+  16 DONE (findings 2027-01-02, "Motion capture trajectory file"): committed. Original brief was:
   16 agent "mocap file": motion capture alignment into the repo (new modules/mocap/), writing
      data/trial3/pose/trajectory_motion_capture.npz (one row per camera frame, same fields as the other trajectory
      files). Source: data/agent_results/mocap/. Brief in todo.txt, "Agents" item 16.
