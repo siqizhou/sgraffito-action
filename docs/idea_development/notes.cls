@@ -253,6 +253,13 @@
 \renewcommand{\subsectionautorefname}{Section}
 \renewcommand{\subsubsectionautorefname}{Section}
 \renewcommand{\appendixautorefname}{Appendix}
+%  Subsections of the appendix too: a label that starts with "app:" prints "Appendix A.1".
+\NewCommandCopy{\notes@autoref}{\autoref}
+\def\notes@ifapp#1app:#2\@nil{\ifx\relax#1\relax\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}
+\RenewDocumentCommand{\autoref}{s m}{%
+  \notes@ifapp#2app:\@nil
+    {\IfBooleanTF{#1}{Appendix~\ref*{#2}}{\hyperref[#2]{Appendix~\ref*{#2}}}}%
+    {\IfBooleanTF{#1}{\notes@autoref*{#2}}{\notes@autoref{#2}}}}
 
 %% ---------------------------------------------------------------------
 %% 14. Headers and footers

@@ -18,6 +18,9 @@ RUNNING
   Table of computation times: done, Table 1 in the introduction of Section 1. main.tex NOT committed since (backup from before:
   data/agent_results/scratch_backup_2027-01-02/main_before_timing_table.tex).
   OWNER (done in main.tex): Canadian spelling everywhere (centre, colour, metre, -ize, artifact); "marker cube" instead of "marker box".
+  Agent T HAS REPORTED: Table 1 confirmed (304.0 s, rows within 4 %). OWNER (done): sentence on the HTML report in A.1; references to the appendix
+  read "Appendix A.1" (notes.cls, \\autoref of labels app:...). Left: build, show the pages with Table 1 and A.1, then start agents A-D with a
+  newly frozen main.tex. Table rows for the simulation: make_table.py, from replay2 and replay3 (replay1 was disturbed).
   OWNER: the clay simulation is missing in Table 1. Add it below the total as an optional check, not part of the pipeline. Measure all of
   trial 1 with data/agent_results/pipeline_timing/time_replay.sh when agent T has finished (needs the GPU), before agents A-D start.
   RUNNING (owner's go): docs/verification_plan.txt. Frozen document: data/agent_results/verify_doc/main_frozen.tex. Order: agent T (computation

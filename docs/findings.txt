@@ -1263,9 +1263,11 @@ what it means. Open tasks are in todo.txt.
 2027-01-02  Computation times of the pipeline, trial 1 (owner: table in the introduction of Section 1)
   Found:  306 s for 1790 recorded frames (171 ms per frame), mean of two full runs on the idle laptop (308.4 and 303.7 s). Seconds: markers 92.4,
           canvas 35.9, cube and mesh 3.4, FoundationPose 46.2 (20 ms per tracked frame, 2.7-2.8 s for the one registration), mark detection 34.1,
-          carving time of each mark pixel 70.7, smoother 19.5 (of it 3.9 to refit the initial TCP), correction of the intervals 0.002, saving and page 3.9.
+          carving time of each mark pixel 70.7, smoother 15.5, trajectories from the cube and FoundationPose alone 4.0 (not used by the smoother), correction of the intervals 0.002, saving and page 3.9.
           Marker step on 100 frames: reading 3.6 ms, ArUco detection 3.5 ms, the whole detect() 47.4 ms: about 44 ms are the plane fits (fit_plane, RANSAC in
           a Python loop), not the detection.
           Both runs gave the saved results of trial 1 exactly (all fields of the four npz files).
   Means:  the slow part is the Python loop of fit_plane; it could be made faster (arrays instead of the loop, or several cores). Not done.
   Open:   trials 2 and 3 not timed. Scripts and logs: data/agent_results/pipeline_timing/ (make_table.py writes the table).
+  Checked: agent T with its own script, one more full run: 304.0 s, every row within 4 %; outputs identical. Before the first use the networks are
+          compiled for the GPU, which adds time (not measured). Canvas: always 80 frames, so its time does not grow with the recording.
