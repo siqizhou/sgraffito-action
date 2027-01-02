@@ -42,8 +42,9 @@ RUNNING
   extract_data.py, draw_panels.py (both $FP_PYTHON), make_figure.py (anaconda). Backup main_before_mesh_figure.tex.
   Run commands added to the overview of Perception Pipeline, and a two-panel figure fig:canvas_frame to Reference Frame
   (figures/canvas_frame.png; scripts, git-ignored, in data/agent_results/canvas_frame_figure/). Backup
-  main_before_canvas_figure.tex. Open: the owner's Figure A.1 caption puts the origin at the marker centre; in the code
-  it is that centre projected onto the clay plane (10.7 mm in front of it in trial 1).
+  main_before_canvas_figure.tex. Every statement of the canvas origin checked (2027-01-02): it is the centre
+  of the bottom-left board marker projected onto the clay plane (10.7 / 13.8 / 17.9 mm in front of the marker in trials
+  1 / 2 / 3). Corrected: Figure A.1 caption, pose/README.md (height maps have their own base plane).
   "Tool-Canvas Simulation" and "Action Segmentation" (owner's new subsubsections under TCP Pose Estimation) are
   written from modules/sim and modules/actions; backup main_before_sim_seg.tex in the scratchpad.
   "TCP Pose Estimation" is written (owner: "then describe there"): tip p estimated in the same smoother, prior from

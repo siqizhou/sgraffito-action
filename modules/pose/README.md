@@ -97,6 +97,7 @@ origin   the bottom-left board marker, dropped onto the clay surface
 x, y     to the right and up the canvas;  z  out of the clay (z < 0 is cut in)
 maps     (canvas_*_rgb, height_*_mm, action_map) are indexed [y, x] from that origin, so
          row 0 is the bottom edge; one cell is `map_mm_per_px` (about 1 mm).
-         Their values are heights above the marker plane, which lies
-         `base_below_surface_mm` under the origin.
+         The values of height_*_mm are heights above the board, a plane fitted to the three
+         board markers for these maps alone (actions/depth.py). `base_below_surface_mm`, how far
+         the origin marker lies under the origin, comes from another fit: do not add the two.
 ```
