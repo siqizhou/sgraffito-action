@@ -319,3 +319,7 @@ From clean-up round 2 (proposals, not done)
    Permanent, from the next reboot:
      echo 'options nvidia "NVreg_DynamicPowerManagement=0x00"' | sudo tee /etc/modprobe.d/nvidia-runtimepm.conf; sudo update-initramfs -u
    Until then a failure needs a reboot (`nvidiareloadnvm` reloads only nvidia_uvm).
+
+[] (owner, 2027-01-02) Remove files in modules/ that nothing uses and that have no long-term use, after agent G has listed them (verify_doc/G/report.txt).
+   Check each one myself first; remove with git rm in one separate commit, so that it can be undone; then run the pipeline once from the cache
+   and compare the results.
