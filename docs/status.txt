@@ -15,9 +15,11 @@ RUNNING
   Nothing. Agent 24 finished the clay animation: it is Figure 5 of main.tex (the Todo is gone). main.tex is committed and pushed
   (backup from before the animation: data/agent_results/scratch_backup_2027-01-02/main_before_animation.tex).
   It now shows the first three lines (9.1-22.6 s), as the owner asked.
-  RUNNING (2027-01-02, owner): table of the pipeline stages with computation times (per frame and overall, trial 1) for the introduction of
-  Section 1. Measured with data/agent_results/pipeline_timing/time_pipeline.py (two full runs, idle machine; results run1/, run2/ times.json).
-  THEN (owner: "After this run the agent check (also check the reported computation times)"): start docs/verification_plan.txt.
+  Table of computation times: done, Table 1 in the introduction of Section 1. main.tex NOT committed since (backup from before:
+  data/agent_results/scratch_backup_2027-01-02/main_before_timing_table.tex).
+  RUNNING (owner's go): docs/verification_plan.txt. Frozen document: data/agent_results/verify_doc/main_frozen.tex. Order: agent T (computation
+  times, needs a quiet machine) together with agent E (consistency, references); when T has reported: agents A, B, C, D; then F; then the
+  list for the owner. Reports: data/agent_results/verify_doc/<agent>/report.txt and verdicts.txt. If an agent died, start it again from the plan.
   Waiting for the owner: verification of the whole document (docs/verification_plan.txt).
   Nothing. Agent 23 finished its check of Section 1.4 (findings, last entry): all its corrections are in main.tex
   (owner: yes; backup main_before_segmentation_corrections.tex). Blue note on the thresholds added after Section 1.4 (owner asked; main_before_threshold_note.tex).
