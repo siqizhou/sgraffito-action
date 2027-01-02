@@ -1012,3 +1012,14 @@ what it means. Open tasks are in todo.txt.
           data/agent_results/force_torque/make_one_sensor_bag.py) through the pipeline on trial1: 1189 pose rows,
           0 NaN, largest error 4e-8; the old two-sensor test recording is refused with the error; without a sensor
           no force/torque keys and no file, actions.npz identical to before. Still not tested on a real sensor.
+
+2027-01-02  Start and end fields removed from actions.npz
+  Decided (owner): "why do we have these when the numbers are already in the array?" -> remove.
+  Found:  on trials 1-3, for every action: start_s, end_s = time_s[0], time_s[-1]; start_frame, end_frame =
+          frame_index[0], frame_index[-1]; start_row, end_row = first and last row of trajectory_smoothed.npz with
+          that action_index. All exact.
+  Done:   the six fields are no longer written or returned by load_actions (16 fields per action now);
+          actions/agreement.py takes each action's recorded frames from frame_index. main.tex: two rows of Table 1,
+          the first Remarks sentence and the start_s line of the loading example (now centre_mm).
+  Checked: trials 1-2 rerun: all other fields identical; the agreement utility returns the same values as before.
+          trial3's file: the six keys deleted in place.

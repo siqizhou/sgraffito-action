@@ -357,9 +357,7 @@ def stage_actions_file(recording, canvas, trajectories, smoothed, wrenches, acti
         **{f"action_{index:02d}/{field}": smoothed[field][part]
            for index, part in rows.items() for field in PER_FRAME},
         **during,
-        action_index=[s.index for s in found], start_frame=[s.start_frame for s in found],
-        end_frame=[s.end_frame for s in found],
-        start_row=[row[s.start_frame] for s in found], end_row=[row[s.end_frame] for s in found], start_s=[s.start_s for s in found], end_s=[s.end_s for s in found],
+        action_index=[s.index for s in found],
         centre_mm=[s.centre_mm for s in found], extent_mm=[s.extent_mm for s in found],
         cut_depth_mm=depth.cut_mm, cut_depth_noise_mm=depth.cut_noise_mm,
         groove_height_mm=depth.floor_mm, surface_height_mm=depth.surface_mm,

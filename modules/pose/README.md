@@ -69,8 +69,7 @@ pose/trajectory_smoothed.npz      the one to use: one estimator, smooth motion a
                                   uncertainty of `T_canvas_tip` and of `T_canvas_tool`: rotation in rad, then
                                   position in m, each in its own frame); NaN before the first and after the last pose measurement.
                                   Once: `tip_in_tool_m`
-pose/actions.npz                  per action: time span (`start_frame`..`end_frame` in the recording,
-                                  `start_row`..`end_row` in trajectory_smoothed.npz), position, cut depth,
+pose/actions.npz                  per action: `action_index`, position, cut depth,
                                   each action's part of the smoothed trajectory under
                                   the keys `action_<index>/<field>` (e.g. `action_03/T_canvas_tip`), so this
                                   one file has everything needed to learn from; with a force/torque sensor

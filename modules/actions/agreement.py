@@ -51,7 +51,8 @@ def saved_agreement(pose_dir: str, a: str = "foundation_pose", b: str = "markers
     trajectory_<estimator>.npz files named by `a` and `b` (one row per recorded frame each)."""
     actions = np.load(Path(pose_dir) / "actions.npz")
     tips = [np.load(Path(pose_dir) / f"trajectory_{name}.npz")["tip_m"] for name in (a, b)]
-    return _agreement(list(zip(actions["start_frame"], actions["end_frame"])), *tips, config)
+    recorded = [actions[f"action_{index:02d}/frame_index"][[0, -1]] for index in actions["action_index"]]
+    return _agreement([tuple(span) for span in recorded], *tips, config)
 
 
 def _agreement(spans: list, tip_a: np.ndarray, tip_b: np.ndarray, config: AgreementConfig | None) -> ActionAgreement:

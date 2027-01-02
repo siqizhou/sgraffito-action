@@ -24,7 +24,7 @@ A sample holds:
                                     row per frame like the poses (same time_s), each the mean of the sensor's
                                     signal over that frame's interval (interpolated across gaps); in the
                                     sensor's own frame; NaN only before the sensor started or after it stopped
-    summary                         action_index, start_s, end_s, centre_mm, extent_mm, cut_depth_mm, groove_height_mm,
+    summary                         action_index, centre_mm, extent_mm, cut_depth_mm, groove_height_mm,
                                     surface_height_mm
 """
 
@@ -37,7 +37,7 @@ import numpy as np
 
 PER_FRAME = ("time_s", "frame_number", "frame_index", "T_canvas_tip", "contact_probability", "tip_pose_cov")                                                           # of the smoothed trajectory
 FORCE_TORQUE = ("force_N", "torque_Nm")                       # of the force/torque sensor, if one was recorded
-PER_ACTION = ("action_index", "start_frame", "end_frame", "start_s", "end_s", "centre_mm", "extent_mm", "cut_depth_mm",
+PER_ACTION = ("action_index", "centre_mm", "extent_mm", "cut_depth_mm",
               "groove_height_mm", "surface_height_mm")
 
 
