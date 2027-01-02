@@ -11,6 +11,7 @@
 %    \hi \hcyan \circled \todo \done \itemTri \HRule \rr \nl
 % ---------------------------------------------------------------------
 \documentclass[11pt,letterpaper]{notes}
+\usepackage{animate}
 
 \title{Learning Sgraffito Skills}
 \author{SiQi}
@@ -198,13 +199,17 @@ where $j$ runs over all factors, $e_j$ is the error of factor~$j$ (a vector), $\
 \end{tcolorbox}
 
 \subsection{Tool-Canvas Simulation}
-We replay the estimated TCP trajectory in a simulation of the canvas and render it next to the camera images, such that the estimates can be checked visually. This replay is not used in the estimation. The smoother uses only the marks detected in the camera images, without simulating the clay: in the frames that are likely carving, its carving and coverage factors (factors~(iv) and~(v) in \autoref{fig:smoother_graph}) favor poses for which the tip lies on the clay surface and on the detected mark. The replay takes in the TCP poses in all camera frames (\texttt{trajectory\_smoothed.npz}) and carves a model of the clay in the frames where the carving probability is above~0.5. In these frames, the position of the TCP along the canvas and its orientation are the estimated ones, and its height is set to one cut depth below the clay surface. The tip of the tool is modeled as a flat plate; its width, its rotation about the tool axis, and the cut depth are measured from the recording. The clay is simulated either with the material point method~\citep{hu2018moving}, where the plate pushes the clay aside, or with a height map, where the clay that the plate sweeps through is removed. We implement the material point method in Warp~\citep{macklin2022warp}, a Python library that compiles the simulation for the GPU, and simulate only a small window of clay that moves with the tool. The carved surface and the tool are rendered with MuJoCo~\citep{todorov2012mujoco} through the camera of the recording. The replay is implemented in \texttt{replay} (\texttt{modules/sim/replay.py}); the two clay models are \texttt{PhysicsClay} (\texttt{modules/sim/physics\_clay.py}) and \texttt{HeightfieldClay} (\texttt{modules/sim/clay.py}).
+\begin{figure}[!t]
+    \centering
+    \animategraphics[width=\linewidth, autoplay, loop, controls, poster=185]{15}{figures/clay_simulation_frames}{}{}
+    \caption{Animation of the first three lines of trial~1 in real time. Left: camera images with the estimated tool (yellow line, from the marker cube to the TCP). Right: the clay simulation with the same tool poses. The TCP is red while the tool carves. The simulated grooves are darker and more uniform than the real marks. The animation plays in PDF viewers that support JavaScript (e.g., Adobe Acrobat); other viewers show a still image.}
+    \label{fig:clay_simulation}
+\end{figure}
+We replay the estimated TCP trajectory in a simulation of the canvas and render it next to the camera images, such that the estimates can be checked visually. This replay is not used in the estimation. The smoother uses only the marks detected in the camera images, without simulating the clay: in the frames that are likely carving, its carving and coverage factors (factors~(iv) and~(v) in \autoref{fig:smoother_graph}) favor poses for which the tip lies on the clay surface and on the detected mark. The replay takes in the TCP poses in all camera frames (\texttt{trajectory\_smoothed.npz}) and carves a model of the clay in the frames where the carving probability is above~0.5. In these frames, the position of the TCP along the canvas and its orientation are the estimated ones, and its height is set to one cut depth below the clay surface. The tip of the tool is modeled as a flat plate; its width, its rotation about the tool axis, and the cut depth are measured from the recording. The clay is simulated either with the material point method~\citep{hu2018moving}, where the plate pushes the clay aside, or with a height map, where the clay that the plate sweeps through is removed. We implement the material point method in Warp~\citep{macklin2022warp}, a Python library that compiles the simulation for the GPU, and simulate only a small window of clay that moves with the tool. The carved surface and the tool are rendered with MuJoCo~\citep{todorov2012mujoco} through the camera of the recording (\autoref{fig:clay_simulation}). The replay is implemented in \texttt{replay} (\texttt{modules/sim/replay.py}); the two clay models are \texttt{PhysicsClay} (\texttt{modules/sim/physics\_clay.py}) and \texttt{HeightfieldClay} (\texttt{modules/sim/clay.py}).
 
 \begin{tcolorbox}[colback=blue!6, colframe=blue, boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt]
 \textbf{Note.} The simulation is a visual check and has the following limits. (a)~It is not an independent test of the TCP trajectory: the trajectory is fitted to the marks in the smoother, and the height of the tip is set to the cut depth. (b)~The clay cannot tear or break off; the simulated lines therefore end with a mound of clay that the real marks do not have. (c)~The material parameters are textbook values and are not measured from the clay used. (d)~The depth and the width of the simulated groove converge as the grid is refined, but the ridges beside the groove do not. Limits~(b) to~(d) concern the material point method only.
 \end{tcolorbox}
-
-\noindent\todo Add an animation of the clay simulation for the first line of trial~1 (9.1--14.6\,s, in real time at 15~frames per second): a close-up of the camera images with the marker cube and the estimated tool overlaid, next to the simulation. The clay simulation first has to be rerun on the current TCP trajectory, which requires the GPU.
 
 \subsection{Action Segmentation}
 \label{sec:action_segmentation}

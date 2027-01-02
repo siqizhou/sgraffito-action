@@ -12,8 +12,8 @@ GPU works again after the reboot (2027-01-02 10:48). Cause of the failures: the 
   /home/siqizhou/second_ssd/caches/from_home, links left in ~/.cache).
 
 RUNNING
-  Nothing. Agent 24 finished the clay animation: it is Figure 5 of main.tex (the Todo is gone). main.tex NOT committed yet
-  (backup data/agent_results/scratch_backup_2027-01-02/main_before_animation.tex); the figure files are.
+  Nothing. Agent 24 finished the clay animation: it is Figure 5 of main.tex (the Todo is gone). main.tex is committed and pushed
+  (backup from before the animation: data/agent_results/scratch_backup_2027-01-02/main_before_animation.tex).
   It now shows the first three lines (9.1-22.6 s), as the owner asked.
   Waiting for the owner: verification of the whole document (docs/verification_plan.txt).
   Nothing. Agent 23 finished its check of Section 1.4 (findings, last entry): all its corrections are in main.tex
