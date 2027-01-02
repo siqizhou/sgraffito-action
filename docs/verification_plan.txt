@@ -1,0 +1,121 @@
+Plan: agents verify the whole of docs/idea_development/main.tex
+Written 2027-01-02. Status: NOT STARTED, waiting for the owner's go. Priority: accuracy and rigor, not speed.
+
+GOAL
+  Every checkable statement of the document is checked against the code, the saved data, or the source it cites, and has a verdict with
+  evidence. The result is one ranked list of corrections for the owner. No agent edits anything.
+
+STEP 0  PREPARE (main session)
+  0.1  git status clean; note the commit of main.tex (4184f30 when this was written; if it changed, use the new one). All agents read a
+       frozen copy: git show <commit>:docs/idea_development/main.tex > data/agent_results/verify_doc/main_frozen.tex
+  0.2  Build the document (command in "Build" below); render all pages to data/agent_results/verify_doc/pages/.
+  0.3  GPU: nvidia-smi. If it lists the GPU, the checks marked [GPU] are run; otherwise they get the verdict "cannot be checked".
+       [GPU] work runs one job at a time, and only agent A (FoundationPose) and agent C (clay simulation) may use it, A first.
+  0.4  Write data/agent_results/verify_doc/statements.txt: one line per checkable item, "<id> | <line> | <text>": every factual
+       sentence, equation and symbol, number with unit, caption, figure label, table row, command, file or function name, citation.
+       Ids: A-001..., B-001..., by the agent in charge. Check that every line of the frozen file from "Perception Pipeline" to the end
+       of the appendix is covered or is not a claim. This list is what makes "everything was checked" true.
+
+RULES FOR EVERY AGENT (copy into each brief; see also .claude/skills/brief-agents)
+  R1  Code first: derive what the code does before reading the sentence that describes it.
+  R2  Comments, docstrings, README files and docs/*.txt are not evidence. Evidence is code (file:line), a computed number, or the source cited.
+  R3  Run it if it can be run. A number is recomputed, not looked up. Use trials 1, 2 and 3, not trial 1 alone.
+  R4  One verdict per id: CORRECT-RUN, CORRECT-READ, WRONG, IMPRECISE, CANNOT-CHECK. CORRECT-READ says why it was not run.
+      No id may be left out. "Looks fine" is not a verdict.
+  R5  WRONG and IMPRECISE come with evidence, the consequence for a reader, and a minimal replacement (American spelling, one fact per sentence).
+  R6  Also report what the text omits if it changes the results, apart from details a method section can leave out.
+  R7  Do not invent problems. Mark taste as taste, and keep it apart.
+  R8  Read-only: no edits, commits, pushes or stashes in the repo; nothing written into data/trial*. Output goes to
+      data/agent_results/verify_doc/<agent>/ : report.txt, verdicts.txt (id | verdict | evidence), and the scripts.
+      The pipeline writes into the folder of the recording: to run it, use a folder with a link to the .db3 and a copy of pose/cache
+      (example: data/agent_results/dots/verify/). Never run it on data/trial* directly.
+  R9  Machine: root disk nearly full, nothing large outside /home/siqizhou/second_ssd; at most 3 threads per agent (OMP_NUM_THREADS=3;
+      16 cores in all); scripts of about a minute unless a longer run is needed; stop only your own processes.
+  R10 Privacy: everything local. Nothing about the project, its data, names or paths to any outside service. Only agent E uses the web, and
+      only to look up published works by title, author or DOI.
+  R11 The sentences and % comments of the owner are precious. Report problems in them separately; the main session does not change them
+      without the owner's word. Authorship: git log/blame does not tell; if in doubt, treat the sentence as the owner's.
+
+STEP 1  FIVE INDEPENDENT CHECKERS (in parallel; they do not see each other's work)
+
+  A  Overview, Perception Pipeline intro, 1.1 Reference Frame, 1.2 opening and "Timing and dropped frames", 1.2.1 FoundationPose;
+     Figures 1 and 2; the note on the CAD model
+     Code:  modules/pose/{run_pose_pipeline,canvas,geometry,markers,marker_cube,rgbd,foundation_pose,tool_masks,tool_model,tool_shape,
+            trajectory}.py, third_party/refine_poses.patch and the FoundationPose library it patches
+     Check: - the three run commands: options exist, stages and outputs as stated
+            - canvas frame: origin, axes, handedness, units; recompute the origin and the axes from the board markers of all three trials
+              (known: origin 10.7 / 13.8 / 17.9 mm in front of the marker)
+            - dropped frames: recount from the camera's frame numbers (known: 655/2445, 1038/3798, 9/8920); time stamps against the counter
+            - mesh: how it is made with and without markers; who provides the mask; which initial poses are ours and which are the library's
+            - how poses are refined, scored and accepted, and in which frames there is an estimate (known: 1521/1790, 2440/2760, 7167/8911)
+            - figures: recompute what is drawn (frames, labels, scale) and project the axes into the image
+            [GPU] track a 10 s part of trial 1 again and compare with the saved poses; which starting pose wins
+  B  1.2.2 Smoother with its equation, factors (i)-(v), solution, TCP and the note on the TCP frame; Figures 3 and 4      [most important]
+     Code:  modules/pose/{smoother,smoother_graph,smoother_carving,trajectory,tool_model}.py, modules/actions/{grooves,timing}.py
+     Check: - write every factor from the TEXT alone (error, its order, frame, sign, covariance, unit) and compare it with the code's factor
+              at 100 random states: error vector, Jacobian by finite differences, weight; same for the total cost of eq. smoother_cost
+            - the unknowns: one pose, one velocity per camera frame; order (angular, linear) and body frame of the velocity
+            - robust loss: which, on which factor, its constant; is the cost in the text the cost that is minimized?
+            - every standard deviation: value, unit, whether measured from the data or set by hand; recompute the measured ones
+              (known: 0.39 deg / 0.31 mm, 0.40 / 0.31, 0.67 / 0.35)
+            - carving probability: chain, states, transition chances, two-stage solution, stopping rule
+            - TCP: prior, RANSAC tolerance, axes, covariance (6x6 order and frame); recompute it from the saved graph inputs on trial 1
+            - dropped frames: what the motion factor does across a gap; does the uncertainty grow as stated?
+            - Figure 3: recompute the three panels and the numbers from the data. Figure 4: each node and edge exists in the graph, none is missing
+  C  1.3 Tool-Canvas Simulation with its note and the Todo; 1.4 Action Segmentation with its note; Figure 5
+     Code:  modules/sim/*.py, modules/actions/{marks,alignment,timing,carved}.py
+     Check: - simulation: inputs, when it carves, height of the tip, plate width, both clay models, what is rendered; no module of the
+              estimation imports modules/sim
+            - each limit (a)-(d) of the note against code or a measurement
+            [GPU] replay 3 s of trial 1 with the clay simulation; refine the grid once to check limit (d)
+            - segmentation: write both steps from the TEXT alone; compare intervals, footprints and final frames with the saved ones on trials
+              1-3. An earlier check (findings 2027-01-02) passed for the old wording; the section was shortened since, so do it again. Known:
+              the saved trial 3 differs from the current code in 107 frames (actions 12 and 15)
+            - thresholds note: 8 mm, 0.5 s, 20 mm/s: recompute, also with synthetic dots (data/agent_results/dots/synthetic.py)
+            - Figure 5: recompute every curve, bar and number of the caption
+  D  Appendix A complete: data files, loading, fields; Figure A.1; all three tables                                       [most important]
+     Code:  modules/actions/{dataset,depth,marks}.py, modules/pose/{run_pose_pipeline,trajectory}.py, modules/data_parser/wrench.py, modules/mocap
+     Check: - open every file of trials 1-3: each field in the tables exists and each field of the files is in the tables; name, shape, type,
+              unit, frame, index convention, NaN rule
+            - meaning, not only shape: recompute each derived field from its source (poses, centers, boxes, maps, depth sign, covariances,
+              times), and check that T_canvas_tip places the tip on the footprint in the image
+            - run every code example as printed and compare its output with the comments in it
+            - which files exist for which trial, and the condition stated for each
+            - Figure A.1: recompute the drawn frames, positions and labels (known: panel (b) is correct but misleading by perspective)
+            - could a student write a correct data loader from this appendix alone? Write one without looking at dataset.py and compare
+  E  Whole document: consistency and references
+     Check: - every symbol, term and abbreviation: defined once, before use, one meaning (TCP/tip, mark/footprint, canvas/clay surface,
+              marker box/marker cube, recorded/camera frame, tool body frame)
+            - every number that occurs twice agrees; every \autoref points to the right item; figures are referred to and in order
+            - captions, text and labels inside the figures agree
+            - the seven cited works (FoundationPose, SAM 3, factor graphs, GTSAM, MLS-MPM, Warp, MuJoCo): authors, title, venue, year, pages
+              against the publisher's record; dellaert2017factor and gtsam were written from memory. And: does the work support the sentence
+              that cites it? Statements about other methods without a citation?
+            - every file, function and option named in the document exists under that name (103 \texttt items)
+
+STEP 2  CHALLENGE (agent F, new, after all five)
+  F  gets the frozen document, the statements and the five verdict files. (1) For every WRONG and IMPRECISE: try to refute it from the code,
+     with its own script, not the checker's. Result: UPHELD, REFUTED or UNCERTAIN. (2) Recheck at least 20 statements marked correct, drawn
+     at random with a fixed seed, and all CORRECT-READ of agents B and D. If more than one of the 20 is in error, the section
+     concerned is checked again by a new agent. (3) List the ids without a verdict.
+
+STEP 3  REPORT (main session)
+  3.1  Verify every upheld finding personally; settle UNCERTAIN ones by running something.
+  3.2  One list for the owner, ranked: wrong / imprecise / omission / consistency / taste. Per item: text now, evidence, replacement. Items
+       in the owner's own sentences in a separate list. Errors found in the CODE in a third list: these are not fixed silently in the text.
+       Table of verdict counts per section, and everything that could not be checked, and why.
+  3.3  Findings to docs/findings.txt, status and todo updated, pushed.
+
+STEP 4  CORRECT (only after the owner approves)
+  4.1  Ask the owner to save main.tex; back it up to data/agent_results/verify_doc/; correct; build; 4 owner comments still present.
+  4.2  A new agent checks only the changed sentences against the code, then the pages are shown to the owner. Commit main.tex on their word.
+
+DONE WHEN
+  every id has a verdict; every WRONG and IMPRECISE is upheld or refuted; the owner has the list; the corrected sentences are rechecked.
+
+COST
+  7 agents. Estimate: 20-40 min until the owner has the list (two earlier single-section checks took about 4 min each; B and D are the long ones);
+  longer with the [GPU] checks, whose time is not measured.
+
+BUILD (in docs/idea_development)
+  B=data/agent_results/verify_doc/texbuild (absolute path); latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=$B -auxdir=$B main.tex

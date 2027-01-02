@@ -304,13 +304,7 @@ From clean-up round 2 (proposals, not done)
    with a first recording of dots, or with the force/torque sensor
 [] use the force/torque sensor for the start and end of an action, once it is recorded (owner; noted in the blue box after Section 1.4)
 
-# Plan: agents verify the whole of main.tex (proposed to the owner 2027-01-02, waiting for their go; nothing started)
-Step 0  freeze the document at commit 4184f30; number every checkable statement, equation, number, caption and table row in one list
-Step 1  five independent checkers in parallel, read-only, each derives its answer from the code and data before reading the text:
-        A  Overview, Reference Frame, FoundationPose, Figures 1-2    B  Smoother: factors, cost, TCP, Figures 3-4 (numerical checks with GTSAM)
-        C  Simulation and its note; Action Segmentation, Figure 5   D  Appendix: every field, shape, unit, example run on trials 1-3
-        E  whole document: consistency of terms, symbols, numbers, references to figures/sections; the seven cited works
-Step 2  a sixth agent tries to refute each finding, and rechecks a sample of the statements marked correct
-Step 3  main session verifies each surviving finding, lists the corrections (owner's own sentences apart), owner approves, corrections
-        are made, and a fresh agent checks the changed sentences
-Verdicts: correct (ran it) / correct (read it) / wrong / imprecise / cannot be checked; each with evidence.
+# Agents verify the whole of main.tex: detailed plan in docs/verification_plan.txt (2027-01-02; waiting for the owner's go, nothing started)
+[] steps 0-4 of the plan
+# When the GPU is back
+[] animation of the clay simulation (see above); the [GPU] checks of the verification plan; the GPU-blocked runs of trial 3 (status.txt)

@@ -1,11 +1,18 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-02 10:05 (machine clock)
+Last updated: 2027-01-02 10:45 (machine clock), just before the owner reboots the machine to bring the GPU back
 
 GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator (FoundationPose + GTSAM
   smoother, no fusion), working without the ArUco cube, checked against motion capture on trial3.
+
+AFTER THE REBOOT, START HERE
+  1. nvidia-smi. If it finds no device, the owner runs `nvidiareloadnvm` (their password). If it works, the GPU-blocked tasks are open
+     again: see "When the GPU is back" at the end of todo.txt.
+  2. Ask the owner whether to start the verification of the whole document: docs/verification_plan.txt (nothing started yet).
+  3. Nothing was running at the reboot and everything is committed. The scratch folder in /tmp may be wiped: the backups of main.tex named
+     below and the scripts of agent 23 are copied to data/agent_results/scratch_backup_2027-01-02/.
 
 RUNNING
   Nothing. Agent 23 finished its check of Section 1.4 (findings, last entry): all its corrections are in main.tex
@@ -16,7 +23,7 @@ RUNNING
   Dots (owner asked): carving_frames fixed; main.tex committed. (backup
   main_before_dot_fix.tex). 
   "Only if the tip carved it" fails on trial 3 (findings, last entry): not built in; the repo's code is the committed one. Experiment in
-  data/agent_results/dots/. main.tex is committed. Waiting for the owner: start the agents that verify the document (plan in todo.txt)?
+  data/agent_results/dots/. main.tex is committed. Waiting for the owner: start the agents that verify the document (docs/verification_plan.txt)?
   PAUSED (owner): the animation of the clay simulation for main.tex; a Todo in main.tex marks it. The saved clay
   simulations predate the current trajectory, the GPU is down, and the CPU takes at least 10-15 min per line (estimate).
   How to resume: todo.txt, "Animation of the clay simulation".
