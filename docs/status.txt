@@ -8,9 +8,8 @@ GOAL RIGHT NOW
   smoother, no fusion), working without the ArUco cube, checked against motion capture on trial3.
 
 RUNNING
-  Agent 22 (2027-01-02 09:58): figure for Action Segmentation, docs/idea_development/figures/action_segmentation.png;
-  scripts in data/agent_results/segmentation_figure/ (brief: todo.txt). On its report: look at the figure, show the
-  owner, add it to main.tex with a caption (back up first). If it died: start it again with the brief.
+  Nothing. Agent 22 finished the figure action_segmentation.png (findings, last entry); shown to the owner, NOT yet in
+  main.tex: waiting for their word on the figure and on five details missing from Section 1.4.
   PAUSED (owner): the animation of the clay simulation for main.tex; a Todo in main.tex marks it. The saved clay
   simulations predate the current trajectory, the GPU is down, and the CPU takes at least 10-15 min per line (estimate).
   How to resume: todo.txt, "Animation of the clay simulation".

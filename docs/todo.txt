@@ -291,6 +291,7 @@ From clean-up round 2 (proposals, not done)
    (83 frames, PDF 2.1 MB, GIF 5.4 MB). An animated PDF plays only in viewers with JavaScript (e.g., Adobe Acrobat).
 
 # Agent 22: figure that illustrates the action segmentation (owner, 2027-01-02)
-[] one figure for the section Action Segmentation, trial 1: footprints by action; mark pixels appeared over time with the
+[x] (finished; findings 2027-01-02) one figure for the section Action Segmentation, trial 1: footprints by action; mark pixels appeared over time with the
    intervals; enlarged actions 4 and 5 (growth rate against 40 px/s, carving probability against 0.5, interval from the
    marks against the final one); camera close-ups. Real data only. Writes only its folder and the one image.
+[] add figures/action_segmentation.png to main.tex with a caption and add the five missing details to Section 1.4 (waiting for the owner)

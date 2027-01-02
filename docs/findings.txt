@@ -1170,3 +1170,20 @@ what it means. Open tasks are in todo.txt.
           calibrated tip and the other factors disagree there. Trials 1 and 2 are within 1.5.
   Open:   which of the two is wrong on trial 3, and whether it is related to the 12.6 mm error along the lines against
           motion capture. Not tested.
+
+2027-01-02  Figure for the action segmentation (agent 22), and the text of Section 1.4 against the code
+  Figure: docs/idea_development/figures/action_segmentation.png (trial 1; enlarged actions 4 and 5). Scripts, git-ignored:
+          data/agent_results/segmentation_figure/{extract_data,make_figure}.py (run lines in their docstrings).
+  Found:  Section 1.4 describes the segmentation after the fixes of 2027-01-02 (frames extended and cut with the smoothed
+          trajectory; only pixels on the action's connected mark). The recomputed onsets give exactly the saved actions.
+          action 4: marks appear 23.47-25.70 s, middle 90 % 23.83-25.60 s, final 22.80-25.43 s; action 5: 27.33-29.90,
+          27.53-29.80, 26.30-29.63 s. All 18 actions: the marks start to appear a median of 0.82 s after the carving
+          (0.13-2.37 s). The merged intervals of actions 4 and 5 recomputed by me: same.
+  Not in the text: (1) each interval is trimmed to the 5th-95th percentile of its pixels' onsets before it is extended;
+          (2) only pixels darker by 10 times the image noise are timed and make up the footprints (5399 of the 7441 mark
+          pixels, which need 5 times); (3) the intervals usually also end late, as the end of a mark is uncovered at
+          lift-off; (4) the extension covers only the unbroken run of carving frames; (5) an interval without a carving
+          frame is kept as detected.
+  Open:   how much of the late start is the hand hiding the mark and how much is the tool barely moving at first (about
+          3 mm between 22.8 and 23.4 s in action 4). Carving probability comes from the smoother, which uses the marks:
+          the figure is not an independent check.
