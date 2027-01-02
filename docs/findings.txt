@@ -1276,3 +1276,14 @@ what it means. Open tasks are in todo.txt.
   Found:  material point method 172.5 and 172.8 s (GPU), 2.1 times the length of the recording; height map 0.96 s (CPU, 10 repeats); measuring the
           cut, rendering and writing the video 105 s (the renderer uses the GPU: nvidia-smi lists the process as C+G). Whole command 4 min 38 s.
   Means:  the 0.14 s for the height map in older entries do not hold for the current code.
+
+2027-01-02  Main files that the document does not discuss; unused code; an error in the cut depth of the simulation (agent G)
+  Found:  - not discussed: modules/pose/evaluate.py (marks hidden from the smoother) and modules/mocap/ (only one file named); partly: actions/timing.py,
+            align_tip. Drafts for the document: data/agent_results/verify_doc/G/report.txt.
+          - no whole file in modules/ is unused, so nothing was removed. Unused pieces inside files are in the report.
+          - checked by the main session: sim/tool_path.py:90 takes the cut depth as the median of -depth_mm, but depth_mm is positive when the groove is
+            below the clay (actions/depth.py:112). Medians: 1.00, 1.38, 1.05 mm for trials 1-3. So the cut depth of the simulation is the artifact
+            of the depth camera (groove seems higher than the clay) with its sign reversed, not a measurement.
+  Means:  the sentence in Section 1.3 that the cut depth is measured from the recording is wrong. If depth_mm is ever correct, the simulated tip would
+          be above the clay. The comment "measured cut depth" on SmootherConfig.cut_depth_m (1 mm) may have the same origin.
+  Open:   owner decides: a fixed cut depth in the simulation, or a real measurement. Nothing changed in code or document.
