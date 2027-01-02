@@ -13,8 +13,13 @@ RUNNING
   Agent 22 finished the figure action_segmentation.png (findings); it is Figure 5 of main.tex, in Section 1.4 (owner asked), at
   0.88 of the line width so that the end of the section fits below it. The section also has three details more (owner asked).
   Backups main_before_segmentation_text.tex, main_before_segmentation_figure2.tex in the scratchpad.
-  Dots (owner asked): carving_frames fixed and pushed; Section 1.4 and its note updated in main.tex, NOT committed (backup
-  main_before_dot_fix.tex). Small and fast dots: waiting for the owner's word (todo.txt).
+  Dots (owner asked): carving_frames fixed; main.tex committed. NOW (owner: yes): an action is a mark that the tip carved, grouping per
+  connected mark, no pixel limit; being evaluated in data/agent_results/dots/ (todo.txt) (backup
+  main_before_dot_fix.tex). 
+  modules/actions/marks.py has the grouping per connected mark UNCOMMITTED (the patch is also in data/agent_results/dots/); it must not
+  be committed before "only if the tip carved it" works, since alone it gives 27 actions on trial 3. Running: candidates.py (trial 3),
+  then confirm.py: does the raw FoundationPose tip separate carved marks from specks? The smoother's own result cannot be used for
+  this: it assumes that every mark it is given was carved. main.tex: force/torque sentences in the blue box, NOT committed.
   PAUSED (owner): the animation of the clay simulation for main.tex; a Todo in main.tex marks it. The saved clay
   simulations predate the current trajectory, the GPU is down, and the CPU takes at least 10-15 min per line (estimate).
   How to resume: todo.txt, "Animation of the clay simulation".

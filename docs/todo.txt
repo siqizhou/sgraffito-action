@@ -302,3 +302,4 @@ From clean-up round 2 (proposals, not done)
 [x] carving_frames finds the carving frames of a dot that stays hidden until lift-off (findings 2027-01-02)
 [] small dots (< 8 mm) and dots < 0.5 s apart: group every connected mark by itself and keep those that the tip carved (findings
    2027-01-02, "Tried"); evaluate on trials 1-3; test on a first recording of dots
+[] use the force/torque sensor for the start and end of an action, once it is recorded (owner; noted in the blue box after Section 1.4)
