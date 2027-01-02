@@ -65,7 +65,10 @@ The pipeline (\texttt{modules/pose/run\_pose\_pipeline.py}) saves its results fo
     \item $F_\text{cam}$, the expected number of \emph{camera frames}, determined based on the camera internal counter index (in the metadata); theoretically, the number should be consistent with the frame rate and the duration of the recording\footnote{Note that the recorder may drop frames; the actual number of recorded frames may be smaller than the expected number of camera frames. For instance, in trial~1, the expected number of camera frames is 2445, but the actual recorded number is 1790.}.
 \end{itemize}
 
-\noindent\textbf{Main file for learning.} The main file for learning is \texttt{actions.npz}, which is the list of the $A$ actions (when each starts and ends, and where its mark is on the canvas), together with maps of the whole canvas before and after carving. A detailed description of the fields is provided in \autoref{tab:atomic_action}.
+\noindent\textbf{Main file for learning.} The main file for learning is \texttt{actions.npz}, which is the list of the $A$ actions (i.e., timing, TCPposes, and force/torque measurements when available), together with maps of the whole canvas before and after carving. A detailed description of the fields is provided in \autoref{tab:atomic_action}.
+
+% SUGGESTION (Claude) for the sentence above, which does not yet say that the poses are in the file:
+% ... which is the list of the $A$ actions (when each starts and ends, where its mark is on the canvas, and the smoothed TCP pose in each of its frames), together with maps of the whole canvas before and after carving.
 
 \noindent\textbf{Additional files for analysis.} Additional files for analysis are saved depending on the recorded data; FoundationPose~\citep{wen2024foundationpose} is used by default and its raw and smoothened estimates are thus always available:
 \begin{itemize}
@@ -73,7 +76,7 @@ The pipeline (\texttt{modules/pose/run\_pose\_pipeline.py}) saves its results fo
     \item \texttt{trajectory\_foundation\_pose.npz} is the pose of the TCP in each of the $F$ recorded frames, estimated by FoundationPose~\citep{wen2024foundationpose}.
     \item \texttt{trajectory\_markers.npz} is the pose of the TCP in each of the $F$ recorded frames, estimated from the markers on the tool (if the marker box is available).
     \item \texttt{trajectory\_motion\_capture.npz} is the pose of the TCP in each of the $F_\text{cam}$ frames, estimated from the motion capture system (if motion capture system is available).
-    \item \texttt{trajectory\_force\_torque.npz} is every measurement of the force/torque sensors over the whole recording, at the rate of the sensors (if a force/torque sensor is available).
+    \item \texttt{trajectory\_force\_torque.npz} is every measurement of the force/torque sensor over the whole recording, at the rate of the sensor (if a force/torque sensor is available).
 \end{itemize}
 
 
@@ -91,7 +94,7 @@ The file can also be read without the loader. It is a dictionary of arrays; sinc
 \begin{verbatim}
   import numpy as np
   data = np.load("data/trial1/pose/actions.npz")
-  data["start_s"]                  # (18,): when each action starts
+  data["centre_mm"]                # (18, 2): where each mark is
   data["action_01/T_canvas_tip"]   # (126, 4, 4): TCP poses
 \end{verbatim}
 Both examples are run from the root of the repository, with \texttt{modules/} on the Python path (e.g., \texttt{PYTHONPATH=modules}).
@@ -102,24 +105,22 @@ Both examples are run from the root of the repository, with \texttt{modules/} on
 
 \noindent\textbf{Conventions.} Positions and poses are in the canvas frame $\mathcal{F}_\text{0}$, with origin at the centre of the bottom-left board marker, on the clay surface, $+x$ to the right, $+y$ up along the canvas, and $+z$ out of the clay. Where applicable, units are appended to the field name: \texttt{\_m} metres, \texttt{\_mm} millimetres, \texttt{\_s} seconds since the start of the recording. $N$ is the number of camera frames in the action, including dropped frames. $H \times W$ is the size of a \emph{front view}, an image of the canvas as seen from straight in front ($399 \times 399$ pixels, about 1~mm per pixel), indexed \texttt{[y, x]} from the canvas origin.
 
-\noindent\textbf{Remarks.}  In \texttt{actions.npz}, \texttt{start\_row} and \texttt{end\_row} are the first and the last row of each action in that file. Force/torque measurements are stored when a sensor was recorded: the pipeline reads every topic of type \texttt{geometry\_msgs/msg/WrenchStamped} (what the ROS~2 driver of the Bota sensors publishes) from the recording, or from a second \texttt{.db3} file given with \texttt{-{}-force-torque}. In \texttt{actions.npz} the forces and torques are synchronized with the poses: each row is the mean of the signal of the sensor over one frame interval centred on that camera frame, with the signal interpolated linearly between its measurements (so a gap in the measurements, or a sensor slower than the camera, is filled by interpolation). All measurements as recorded, at the rate of the sensor, are in \texttt{trajectory\_force\_torque.npz}. In both files they are in the frame of the sensor (not transformed to the TCP). The times of the sensor are placed on the clock of the recording under the assumption that the computer of the sensor and the camera share one clock, which has not been tested with a real sensor yet.
+\noindent\textbf{Remarks.} Force/torque measurements are stored when a sensor was recorded: the pipeline reads the topic of type \texttt{geometry\_msgs/msg/WrenchStamped} (what the ROS~2 driver of the Bota sensor publishes; one sensor is expected, and more than one such topic is an error) from the recording, or from a second \texttt{.db3} file given with \texttt{-{}-force-torque}. In \texttt{actions.npz} the forces and torques are synchronized with the poses: each row is the mean of the signal of the sensor over one frame interval centred on that camera frame, with the signal interpolated linearly between its measurements (so a gap in the measurements, or a sensor slower than the camera, is filled by interpolation). All measurements as recorded, at the rate of the sensor, are in \texttt{trajectory\_force\_torque.npz}. In both files they are in the frame of the sensor (not transformed to the TCP). The times of the sensor are placed on the clock of the recording under the assumption that the computer of the sensor and the camera share one clock, which has not been tested with a real sensor yet.
+
 
 \begin{table}[!ht]
 \centering
 \caption{The fields of an atomic action saved in \texttt{actions.npz}.}
 \label{tab:atomic_action}
 \footnotesize
-\begin{tabular}{L{3.7cm} L{1.5cm} L{9.9cm}}
+\begin{tabular}{P{3.7cm} P{1.5cm} P{9.9cm}}
 \hline
 \textbf{Field} & \textbf{Shape} & \textbf{Meaning} \\
 \hline
-\multicolumn{3}{l}{\emph{Identity and timing}} \\
-\texttt{index} & scalar & Number of the action in drawing order, from 1. \\
-\texttt{start\_s}, \texttt{end\_s} & scalar & Times of the first and the last frame of the action. \\
-\texttt{start\_frame}, \texttt{end\_frame} & scalar & These two frames counted in recorded frames (inclusive, from 0); they index the additional trajectory files. \\
-\texttt{time\_s} & $N$ & Time of each frame, in seconds since the first recorded frame of the recording (from the camera's own time stamps). \\
-\texttt{frame\_number} & $N$ & The camera's own frame counter. \\
-\texttt{frame\_index} & $N$ & Index of the frame among the recorded frames (from 0); $-1$ where the recorder dropped the frame: there is no image, and the pose is filled in by the smoother. \\
+\multicolumn{3}{l}{\emph{Timing, one row per frame}} \\
+\texttt{time\_s} & $N$ & Time of the frame, in seconds since the first recorded frame of the recording (from the camera's own time stamps). \\
+\texttt{frame\_number} & $N$ & Frame number as recorded by the camera (its own counter). \\
+\texttt{frame\_index} & $N$ & Index of the frame in the recorded set, from 0 to $F-1$; $-1$ for a dropped frame (there is no image, and the pose is filled in by the smoother). \\
 \hline
 \multicolumn{3}{l}{\emph{The mark on the canvas}} \\
 \texttt{canvas\_before\_rgb}, \texttt{canvas\_after\_rgb} & $H \times W \times 3$ & Colour front view (8 bit), without the hand, of the canvas with the actions before this one, and with this one added; put together from the clean and the finished canvas. \\
@@ -133,11 +134,11 @@ Both examples are run from the root of the repository, with \texttt{modules/} on
 \multicolumn{3}{l}{\emph{The tool during the action (smoothed trajectory), one row per frame}} \\
 \texttt{T\_canvas\_tip} & $N \times 4 \times 4$ & Pose of the TCP (rotation and position in one matrix, metres): origin at the tip, $z$ along the tool towards the tip. \\
 \texttt{tip\_pose\_cov} & $N \times 6 \times 6$ & Uncertainty of the TCP pose \texttt{T\_canvas\_tip}, from the smoother: covariance of a small motion of the TCP written in the TCP frame, rotation about $x, y, z$ (rad) first, then translation along $x, y, z$ (m). Larger in dropped frames. \\
-\texttt{contact\_probability} & $N$ & Probability (0 to 1) that the tip is carving in this frame. \\
+\texttt{contact\_probability} & $N$ & Probability (0 to 1) that the tip is carving in the frame. \\
 \hline
-\multicolumn{3}{l}{\emph{Force and torque of sensor $k = 0, 1, \dots$, only if a sensor was recorded; one row per frame, as the poses}} \\
-\texttt{sensor\_<k>/force\_N} & $N \times 3$ & Force $(x, y, z)$ in newtons, in the frame of the sensor, at the times \texttt{time\_s}; NaN only before the sensor started or after it stopped. \\
-\texttt{sensor\_<k>/torque\_Nm} & $N \times 3$ & Torque about $(x, y, z)$ in newton metres, in the frame of the sensor. \\
+\multicolumn{3}{l}{\emph{Force and torque, only if the sensor was recorded; one row per frame, as the poses}} \\
+\texttt{force\_N} & $N \times 3$ & Force $(x, y, z)$ in newtons, in the frame of the sensor, at the times \texttt{time\_s}; NaN only before the sensor started or after it stopped. \\
+\texttt{torque\_Nm} & $N \times 3$ & Torque about $(x, y, z)$ in newton metres, in the frame of the sensor. \\
 \hline
 \end{tabular}
 \end{table}
@@ -147,26 +148,27 @@ Both examples are run from the root of the repository, with \texttt{modules/} on
 \caption{The fields of full trajectory data saved in \texttt{trajectory\_smoothed.npz}.}
 \label{tab:trajectory_smoothed}
 \footnotesize
-\begin{tabular}{L{3.7cm} L{2.0cm} L{9.4cm}}
+\begin{tabular}{P{3.7cm} P{2.0cm} P{9.4cm}}
 \hline
 \textbf{Field} & \textbf{Shape} & \textbf{Meaning} \\
 \hline
 \multicolumn{3}{l}{\emph{Frame timing, one row per camera frame}} \\
+\texttt{action\_index} & $F_\text{cam}$ & Index of the action being drawn in the frame, from 1 (the first action drawn) to $A$ (the last); 0 if no action is being drawn. \\
 \texttt{time\_s} & $F_\text{cam}$ & Time of the frame, in seconds since the first recorded frame of the recording (from the camera's own time stamps). \\
 \texttt{frame\_number} & $F_\text{cam}$ & Frame number as recorded by the camera (its own counter). \\
-\texttt{frame\_index} & $F_\text{cam}$ & Index of the frame in the recorded set, from 0 to $F-1$; $-1$ for a dropped frame. \\
-\texttt{action} & $F_\text{cam}$ & Number of the action being drawn in the frame; 0 if none. \\
+\texttt{frame\_index} & $F_\text{cam}$ & Index of the frame in the recorded set, from 0 to $F-1$; $-1$ for a dropped frame (there is no image, and the pose is filled in by the smoother). \\
 \hline
-\multicolumn{3}{l}{\emph{Poses, one row per camera frame}} \\
-\texttt{T\_canvas\_tip} & $F_\text{cam} \times 4 \times 4$ & Pose of the TCP: origin at the tip, $z$ along the tool towards the tip. \\
-\texttt{T\_canvas\_tool} & $F_\text{cam} \times 4 \times 4$ & Pose of the tool body (the frame of the tracked 3D model). \\
-\texttt{tip\_in\_tool\_m} & 3 & Position of the tip in the frame of the tool body; the same for the whole recording. \\
+\multicolumn{3}{l}{\emph{The tool body, one row per camera frame}} \\
+\texttt{T\_canvas\_tool} & $F_\text{cam} \times 4 \times 4$ & Pose of the tool body (rotation and position in one matrix, metres); its frame is that of the tracked 3D model. \\
+\texttt{tool\_pose\_cov} & $F_\text{cam} \times 6 \times 6$ & Uncertainty of the tool body pose \texttt{T\_canvas\_tool}, from the smoother, in the same form, written in the frame of the tool body. \\
+\texttt{tip\_in\_tool\_m} & 3 & Estimated position of the tip as seen in the frame of the tool body, from the smoother; the TCP frame has its origin at this point and its $z$ axis along the line from the origin of the tool body to this point. \\
 \hline
-\multicolumn{3}{l}{\emph{From the estimator, one row per camera frame}} \\
+\multicolumn{3}{l}{\emph{The TCP, one row per camera frame}} \\
+\texttt{T\_canvas\_tip} & $F_\text{cam} \times 4 \times 4$ & Pose of the TCP (rotation and position in one matrix, metres): origin at the tip, $z$ along the tool towards the tip. \\
+\texttt{tip\_pose\_cov} & $F_\text{cam} \times 6 \times 6$ & Uncertainty of the TCP pose \texttt{T\_canvas\_tip}, from the smoother: covariance of a small motion of the TCP written in the TCP frame, rotation about $x, y, z$ (rad) first, then translation along $x, y, z$ (m). Larger in dropped frames. \\
 \texttt{contact\_probability} & $F_\text{cam}$ & Probability (0 to 1) that the tip is carving in the frame. \\
-\texttt{tip\_pose\_cov} & $F_\text{cam} \times 6 \times 6$ & Uncertainty of the TCP pose: covariance of a small motion of the TCP written in the TCP frame, rotation about $x, y, z$ (rad) first, then translation along $x, y, z$ (m). \\
-\texttt{tool\_pose\_cov} & $F_\text{cam} \times 6 \times 6$ & Uncertainty of the tool body pose, in the same form, written in the frame of the tool body. \\
 \hline
+
 \end{tabular}
 \end{table}
 
