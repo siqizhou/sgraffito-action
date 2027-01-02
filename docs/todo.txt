@@ -308,3 +308,7 @@ From clean-up round 2 (proposals, not done)
 [] steps 0-4 of the plan
 # When the GPU is back
 [] animation of the clay simulation (see above); the [GPU] checks of the verification plan; the GPU-blocked runs of trial 3 (status.txt)
+
+# Agent 24: animation of the clay simulation (owner, 2027-01-02)
+[] simulate the first line with the unchanged PhysicsClay on the current trajectory (not into data/trial1), render with render.py, package as PDF
+   and GIF, test the `animate` package in a copy of the document; does not edit main.tex

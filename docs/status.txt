@@ -7,14 +7,15 @@ GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator (FoundationPose + GTSAM
   smoother, no fusion), working without the ArUco cube, checked against motion capture on trial3.
 
-AFTER THE REBOOT, START HERE
-  1. nvidia-smi. If it finds no device, the owner runs `nvidiareloadnvm` (their password). If it works, the GPU-blocked tasks are open
-     again: see "When the GPU is back" at the end of todo.txt.
-  2. Ask the owner whether to start the verification of the whole document: docs/verification_plan.txt (nothing started yet).
-  3. Nothing was running at the reboot and everything is committed. The scratch folder in /tmp may be wiped: the backups of main.tex named
-     below and the scripts of agent 23 are copied to data/agent_results/scratch_backup_2027-01-02/.
+GPU works again after the reboot (2027-01-02 10:48). Cause of the failures: the driver fails while powering the idle GPU down (kernel log);
+  the owner was given the commands that switch this off; ask whether they ran them. Root disk: 74 GB free (caches moved to
+  /home/siqizhou/second_ssd/caches/from_home, links left in ~/.cache).
 
 RUNNING
+  Agent 24 (2027-01-02, owner: "finish the todo in the document"): clay animation of the first line of trial 1, on the GPU; writes
+  figures/clay_simulation_frames.pdf and clay_simulation.gif and data/agent_results/clay_animation/. On its report: look at the frames,
+  replace the Todo at the end of Section 1.3 by the figure (back up main.tex first), build, show the page. Brief: todo.txt.
+  Waiting for the owner: verification of the whole document (docs/verification_plan.txt).
   Nothing. Agent 23 finished its check of Section 1.4 (findings, last entry): all its corrections are in main.tex
   (owner: yes; backup main_before_segmentation_corrections.tex). Blue note on the thresholds added after Section 1.4 (owner asked; main_before_threshold_note.tex).
   Agent 22 finished the figure action_segmentation.png (findings); it is Figure 5 of main.tex, in Section 1.4 (owner asked), at
