@@ -9,8 +9,9 @@ GOAL RIGHT NOW
 
 RUNNING
   Agent 23: independent check of the text of Section 1.4 against the code (read-only; brief in todo.txt).
-  Agent 22 finished the figure action_segmentation.png (findings, last entry); shown to the owner, NOT yet in
-  main.tex: waiting for their word on the figure (three details were added to Section 1.4; backup main_before_segmentation_text.tex).
+  Agent 22 finished the figure action_segmentation.png (findings); it is Figure 5 of main.tex, in Section 1.4 (owner asked), at
+  0.88 of the line width so that the end of the section fits below it. The section also has three details more (owner asked).
+  Backups main_before_segmentation_text.tex, main_before_segmentation_figure2.tex in the scratchpad.
   PAUSED (owner): the animation of the clay simulation for main.tex; a Todo in main.tex marks it. The saved clay
   simulations predate the current trajectory, the GPU is down, and the CPU takes at least 10-15 min per line (estimate).
   How to resume: todo.txt, "Animation of the clay simulation".

@@ -294,7 +294,8 @@ From clean-up round 2 (proposals, not done)
 [x] (finished; findings 2027-01-02) one figure for the section Action Segmentation, trial 1: footprints by action; mark pixels appeared over time with the
    intervals; enlarged actions 4 and 5 (growth rate against 40 px/s, carving probability against 0.5, interval from the
    marks against the final one); camera close-ups. Real data only. Writes only its folder and the one image.
-[] add figures/action_segmentation.png to main.tex with a caption and add the five missing details to Section 1.4 (waiting for the owner)
+[x] figure added to main.tex (Figure 5), and three of the five missing details to Section 1.4
+[] the other two (only clearly visible mark pixels are timed; the intervals also end late): after the report of agent 23
 
 # Agent 23: independent check of the text of Section 1.4, Action Segmentation (owner, 2027-01-02)
 [] every statement against modules/actions and the pipeline, by reading and by numbers from trials 1-3; read-only, reports to the chat
