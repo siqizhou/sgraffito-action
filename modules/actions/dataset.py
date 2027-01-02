@@ -20,7 +20,7 @@ A sample holds:
                                     (T_canvas_tip: the tip's pose, its position is T_canvas_tip[:, :3, 3];
                                     tip_pose_cov: (frames, 6, 6) uncertainty of that pose, for a small motion
                                     written in the tip frame: rotation about x, y, z (rad), then shift (m))
-    forces, if a sensor was recorded  sensor_<k>/force_N, sensor_<k>/torque_Nm: force and torque of sensor k, one
+    forces, if a sensor was recorded  force_N, torque_Nm: force and torque of the sensor, one
                                     row per frame like the poses (same time_s), each the mean of the sensor's
                                     signal over that frame's interval (interpolated across gaps); in the
                                     sensor's own frame; NaN only before the sensor started or after it stopped
@@ -36,6 +36,7 @@ import cv2
 import numpy as np
 
 PER_FRAME = ("time_s", "frame_number", "frame_index", "T_canvas_tip", "contact_probability", "tip_pose_cov")                                                           # of the smoothed trajectory
+FORCE_TORQUE = ("force_N", "torque_Nm")                       # of the force/torque sensor, if one was recorded
 PER_ACTION = ("index", "start_frame", "end_frame", "start_s", "end_s", "centre_mm", "extent_mm", "cut_depth_mm",
               "groove_height_mm", "surface_height_mm")
 
@@ -60,8 +61,8 @@ def load_actions(pose_dir: str) -> list[dict]:
     for i, index in enumerate(actions["index"]):
         sample = {name: actions[name][i] for name in PER_ACTION}
         sample.update({name: actions[f"action_{index:02d}/{name}"] for name in PER_FRAME})
-        sample.update({key.split("/", 1)[1]: actions[key] for key in actions.files
-                       if key.startswith(f"action_{index:02d}/sensor_")})
+        sample.update({name: actions[f"action_{index:02d}/{name}"] for name in FORCE_TORQUE
+                       if f"action_{index:02d}/{name}" in actions.files})
         before, after = (canvas_state(actions["canvas_clean_rgb"], actions["canvas_finished_rgb"],
                                       actions["action_map"], done) for done in (index - 1, index))
         sample.update(canvas_before_rgb=before, canvas_after_rgb=after, mark=actions["action_map"] == index,

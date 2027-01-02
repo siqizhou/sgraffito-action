@@ -997,3 +997,15 @@ what it means. Open tasks are in todo.txt.
   Done:   trajectory_smoothed.npz and the per-estimator trajectory files store `action_index` in place of `action`;
           evaluate.py reads the new name; README and Table 2 of main.tex updated.
   Checked: trials 1-2 rerun: all fields identical under the new name; evaluate.py on trial1 prints the same numbers.
+
+2027-01-02  One force/torque sensor: no sensor index in the files
+  Decided (owner): "we only have one bota sensor so we dont need to index".
+  Done:   actions.npz stores action_<index>/force_N and action_<index>/torque_Nm (was .../sensor_<k>/...);
+          trajectory_force_torque.npz stores time_s, stamp_s, received_s, force_N, torque_Nm, frame_id, topic without
+          a prefix; load_actions returns force_N and torque_Nm. More than one WrenchStamped topic in the source is an
+          error naming the topics (my choice: no guessing which one is the sensor). The reader (wrench.py) still
+          returns a list, one entry per topic.
+  Checked: synthetic one-sensor recording (500 per second, known linear signal; script
+          data/agent_results/force_torque/make_one_sensor_bag.py) through the pipeline on trial1: 1189 pose rows,
+          0 NaN, largest error 4e-8; the old two-sensor test recording is refused with the error; without a sensor
+          no force/torque keys and no file, actions.npz identical to before. Still not tested on a real sensor.

@@ -314,24 +314,25 @@ def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: 
 
 
 def stage_force_torque(recording, source: str, out: Path) -> dict:
-    """Stage 7, only if a force/torque sensor was recorded: every measurement of every sensor found in the .db3
-    file `source` (data_parser/wrench.py), written to trajectory_force_torque.npz in `out` under the keys
-    "sensor_<k>/<field>", k counting the sensors from 0 in the order of their topic names. Returns those arrays
-    (empty without a sensor; then no file is written). Forces and torques stay in the sensor's own frame.
+    """Stage 7, only if the force/torque sensor was recorded: every measurement of the sensor found in the .db3
+    file `source` (data_parser/wrench.py), written to trajectory_force_torque.npz in `out`. Returns those arrays
+    (empty without a sensor; then no file is written). There is one sensor: more than one topic with
+    force/torque messages is an error. Forces and torques stay in the sensor's own frame.
     `time_s` puts the sensor's time stamps on the recording's clock (0 = first frame); this is right only if
     the sensor's computer and the camera time stamps share one clock, which nothing here checks."""
-    arrays = {}
-    for k, wrench in enumerate(read_wrenches(source)):
-        arrays.update({f"sensor_{k}/time_s": wrench.stamp_s - recording.start_s, f"sensor_{k}/stamp_s": wrench.stamp_s,
-                       f"sensor_{k}/received_s": wrench.received_s, f"sensor_{k}/force_N": wrench.force_N,
-                       f"sensor_{k}/torque_Nm": wrench.torque_Nm, f"sensor_{k}/frame_id": wrench.frame_id,
-                       f"sensor_{k}/topic": wrench.topic})
-        inside = (arrays[f"sensor_{k}/time_s"] >= 0) & (arrays[f"sensor_{k}/time_s"] <= recording.times_s[-1])
-        print(f"  force/torque sensor {k} ({wrench.topic}): {len(inside)} measurements, "
-              f"{int(inside.sum())} during the recording -> trajectory_force_torque.npz")
+    found = read_wrenches(source)
+    if len(found) > 1:
+        raise ValueError(f"one force/torque sensor expected, {source} has {[wrench.topic for wrench in found]}")
     (out / "trajectory_force_torque.npz").unlink(missing_ok=True)      # not one left from an earlier run
-    if arrays:
-        np.savez_compressed(out / "trajectory_force_torque.npz", **arrays)
+    if not found:
+        return {}
+    wrench = found[0]
+    arrays = dict(time_s=wrench.stamp_s - recording.start_s, stamp_s=wrench.stamp_s, received_s=wrench.received_s,
+                  force_N=wrench.force_N, torque_Nm=wrench.torque_Nm, frame_id=wrench.frame_id, topic=wrench.topic)
+    inside = (arrays["time_s"] >= 0) & (arrays["time_s"] <= recording.times_s[-1])
+    print(f"  force/torque sensor ({wrench.topic}): {len(inside)} measurements, "
+          f"{int(inside.sum())} during the recording -> trajectory_force_torque.npz")
+    np.savez_compressed(out / "trajectory_force_torque.npz", **arrays)
     return arrays
 
 
@@ -339,19 +340,18 @@ def stage_actions_file(recording, canvas, trajectories, smoothed, wrenches, acti
     """Stage 7, per action: writes actions.npz into `out`, everything needed to learn from: one entry per action,
     each action's part of the smoothed trajectory (`smoothed`: the fields of trajectory_smoothed.npz) under the
     keys "action_<index>/<field>" (actions differ in length, so each has its own arrays), the force and
-    torque of each sensor (`wrenches`, from `stage_force_torque`) on the same rows, so at the same times, as
-    the poses (`trajectory.at_frames`) under "action_<index>/sensor_<k>/<field>", and the front-view maps of the canvas. Returns how well the estimators agree per action (`actions.ActionAgreement`; for the page, not saved), or None when
+    torque of the sensor (`wrenches`, from `stage_force_torque`) on the same rows, so at the same times, as
+    the poses (`trajectory.at_frames`) under "action_<index>/force_N" and "action_<index>/torque_Nm", and the front-view maps of the canvas. Returns how well the estimators agree per action (`actions.ActionAgreement`; for the page, not saved), or None when
     there is only one estimator and so nothing to compare."""
     found = actions.actions
     tips = [trajectory.tip for trajectory in trajectories.values()]
     agreement = estimator_agreement(actions, tips[0], tips[-1]) if len(tips) == 2 else None
     row = np.flatnonzero(camera_timeline(recording.times_s, recording.frame_numbers)[2])  # of a recorded frame
     rows = {s.index: slice(row[s.start_frame], row[s.end_frame] + 1) for s in found}
-    during = {}                                   # per action and sensor: force and torque, one row per pose
-    for sensor in sorted({key.split("/")[0] for key in wrenches}):
-        for field in ("force_N", "torque_Nm"):
-            synced = at_frames(wrenches[f"{sensor}/time_s"], wrenches[f"{sensor}/{field}"], smoothed["time_s"])
-            during.update({f"action_{index:02d}/{sensor}/{field}": synced[part] for index, part in rows.items()})
+    during = {}                                   # per action: force and torque, one row per pose
+    for field in ("force_N", "torque_Nm") if wrenches else ():
+        synced = at_frames(wrenches["time_s"], wrenches[field], smoothed["time_s"])
+        during.update({f"action_{index:02d}/{field}": synced[part] for index, part in rows.items()})
     np.savez_compressed(
         out / "actions.npz",
         **{f"action_{index:02d}/{field}": smoothed[field][part]

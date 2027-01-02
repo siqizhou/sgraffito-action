@@ -75,12 +75,12 @@ pose/actions.npz                  per action: time span (`start_frame`..`end_fra
                                   the keys `action_<index>/<field>` (e.g. `action_03/T_canvas_tip`), so this
                                   one file has everything needed to learn from; with a force/torque sensor
                                   also its force and torque on the same rows as the poses,
-                                  `action_<index>/sensor_<k>/<field>`;
+                                  `action_<index>/force_N` and `action_<index>/torque_Nm`;
                                   plus front-view maps of the canvas: image before and after,
                                   which action each mark belongs to, height above the marker plane
 pose/trajectory_force_torque.npz  only if a force/torque sensor was recorded (WrenchStamped messages in the
-                                  recording or in the file given with `--force-torque`): every measurement, per
-                                  sensor k under `sensor_<k>/`: `time_s` (recording clock), `stamp_s`,
+                                  recording or in the file given with `--force-torque`): every measurement of the
+                                  one sensor: `time_s` (recording clock), `stamp_s`,
                                   `received_s`, `force_N`, `torque_Nm` (sensor frame), `frame_id`, `topic`
 
 pose/cache/                       per-stage results (pose/cache.py); delete a file to redo that stage,
