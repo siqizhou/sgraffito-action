@@ -13,12 +13,17 @@ RUNNING
   marker cube; foundation_pose.py:11-20, run_pose_pipeline.py:178), "in each recorded frame" overclaims (NaN
   where the tool is lost), the mesh is coloured, the mask is also used to test the track; "no covariance" is
   exact. Style: owner writes one fact per sentence, "X takes in ... The output is ...", short "(e.g., ...)".
-  Its replacement text is proposed to the owner in chat, NOT yet in main.tex: the owner said instructions of
-  theirs went missing from main.tex (none found missing in any saved version; probably unsaved in the editor),
-  so main.tex is not to be touched until they say so.
-  main.tex now: three strict sentences on FoundationPose (inputs, output, no covariance from FoundationPose);
-  the TCP paragraph is commented out until the owner asks for the smoothing step (the tip is estimated in that
-  same step). Backup: /tmp/claude-1000/s/590811535916/scratchpad/main_before_fp_strict.tex (can be wiped).
+  Its replacement for the three FoundationPose sentences is proposed to the owner in chat, NOT yet in main.tex
+  (the owner has since edited those sentences themselves: do not replace without their word).
+  main.tex now (uncommitted, the owner's to commit, with reference.bib): the owner added three more comments under
+  "Tool Body Pose Estimation" (why a smoother; which smoother; a paragraph on the formulation with figures).
+  Text is written under each, comments kept: the smoother paragraph (unknowns T_k, v_k, tip p, tilt s; factors
+  (i) motion, (ii) measurement, (iii) priors, (iv) carving, (v) coverage; two-stage solve; marginals) and an
+  inline TikZ factor graph (Figure 1, fig:smoother_graph). reference.bib: added dellaert2017factor and gtsam.
+  The TCP paragraph stays commented out. The owner's % comments are precious: never remove them. Their comments
+  were lost once because they were unsaved when I wrote the file; ask them to save before writing.
+  Backups: /tmp/claude-1000/s/590811535916/scratchpad/main_before_smoother_text.tex, reference_before_gtsam.bib
+  (can be wiped).
   Current focus (owner): finish docs/idea_development/main.tex; the trial3 problems below wait.
   Waiting for the owner: whether to draw the canvas frame at the tip in Figure A.1(b) (or a caption sentence);
   a few typos in their own sentences (findings, last entry); whether to remove the depth-related once-per-recording
