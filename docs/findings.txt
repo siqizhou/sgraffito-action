@@ -1144,3 +1144,12 @@ what it means. Open tasks are in todo.txt.
   Open:   two recordings of the star do not share the convention either: the mesh, and with it the tool body frame,
           is defined anew in each recording (stage_tool_without_markers reuses no calibration). From the code; there
           is only one star recording, so not measured.
+
+2027-01-02  Camera timing and dropped frames, all three trials
+  Found:  dropped camera frames: trial 1 655 of 2445 (184 gaps, longest 11 frames), trial 2 1038 of 3798 (320 gaps,
+          longest 15), trial 3 9 of 8920 (4 gaps, longest 3). The gap in the time stamps equals the jump in the frame
+          number times the frame period (33.33 ms) to within 0.1 ms in every gap. Median 1 sigma of the smoothed tip
+          position (all three axes together), recorded / dropped frames: 0.97 / 1.73, 1.11 / 1.91, 1.64 / 2.37 mm.
+  Means:  the camera's frame counter tells reliably how many frames are missing and when they were taken. Poses in
+          dropped frames have no image behind them; frame_index = -1 marks them.
+  Open:   those covariances are known to be too small on trial 3 (see the earlier entry).
