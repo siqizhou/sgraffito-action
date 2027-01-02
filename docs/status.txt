@@ -116,6 +116,9 @@ HOW TO RUN
   `nvidiareloadnvm` alias brings it back (needs their password).
 
 WAITING ON THE OWNER
+  - THE GPU HAS VANISHED (nvidia-smi finds no device, noticed by agent 17, 2027-01-02 night): the owner must run
+    `nvidiareloadnvm` (needs their password). Until then agent 17 does only CPU parts; its end-to-end run, the
+    frame-drop test and the trials 1-2 unchanged check wait for the GPU.
   - Force/torque: how it will be recorded (same ROS 2 recording as the camera or a separate file; sqlite3 or MCAP),
     whether sensor and camera share a clock, and where the sensor sits on the tool.
   - main.tex, files list: the items for trajectory_smoothed.npz ("each of the F recorded frames") and
