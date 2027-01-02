@@ -1187,3 +1187,12 @@ what it means. Open tasks are in todo.txt.
   Open:   how much of the late start is the hand hiding the mark and how much is the tool barely moving at first (about
           3 mm between 22.8 and 23.4 s in action 4). Carving probability comes from the smoother, which uses the marks:
           the figure is not an independent check.
+
+2027-01-02  Which segmentation thresholds depend on the type of motion (asked by the owner; note added to Section 1.4)
+  Found:  synthetic round marks put through the unchanged grouping step (actions_from_onsets), all pixels of a mark appearing
+          at once: diameters 4-8 mm are discarded (50-pixel limit), 9 and 10 mm are kept. Two 10 mm dots 40 mm apart are merged
+          when they appear 0.3-0.5 s apart (separate at 0.6 s); the merged action keeps only one of them, the other is lost.
+          Smallest line of trial 1: 263 pixels.
+  Means:  for dots, min_action_px, min_growth_px_per_s and the two merge gaps have to be revisited. From the code, not
+          tested: a dot covered until lift-off gets an interval after its carving, and carving_frames then cannot reach back.
+  Open:   no recording of dots exists; the synthetic test covers the grouping only, not the mark detection or the smoother.

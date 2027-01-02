@@ -299,3 +299,5 @@ From clean-up round 2 (proposals, not done)
 
 # Agent 23: independent check of the text of Section 1.4, Action Segmentation (owner, 2027-01-02)
 [] every statement against modules/actions and the pipeline, by reading and by numbers from trials 1-3; read-only, reports to the chat
+[] before recording dots: recalibrate the thresholds of ActionConfig (findings 2027-01-02) and let carving_frames find carving
+   frames that are not adjacent to the interval; test on a first recording of dots
