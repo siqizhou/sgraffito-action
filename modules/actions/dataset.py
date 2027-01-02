@@ -3,7 +3,7 @@ file, pose/actions.npz: a dictionary of arrays, with each action's tool motion u
 
     from actions.dataset import load_actions
     samples = load_actions("data/trial1/pose")            # list, in drawing order
-    samples[0]["tip_m"]                                   # (frames, 3) tip path of the first action
+    samples[0]["T_canvas_tip"]                            # (frames, 4, 4) tip poses of the first action
 
 Everything is in the canvas frame: origin at the bottom-left board marker on the
 clay surface, x right, y up, z out of the clay. Images and maps are indexed
@@ -12,12 +12,12 @@ clay surface, x right, y up, z out of the clay. Images and maps are indexed
 A sample holds:
 
     what the canvas looked like     canvas_before_rgb, canvas_after_rgb, mark (this action's pixels)
-    what the tool did, per frame    time_s, frame_number, observed, T_canvas_tip, tip_m, tip_quat_xyzw,
-                                    T_canvas_tool, contact_probability, tip_sigma_m, tip_cov, mark_distance_mm
+    what the tool did, per frame    time_s, frame_number, observed, T_canvas_tool, T_canvas_tip,
+                                    contact_probability, tip_sigma_m
                                     (the smoothed trajectory, one row per frame the camera took; `observed` is
                                     False where the recorder dropped the frame and the pose is filled in)
-                                    (mark_distance_mm: tip to this action's marks along the canvas; small = aligned)
-                                    (T_canvas_tip / tip_quat_xyzw: the tip's orientation, see pose/trajectory.py)
+                                    (T_canvas_tip: the tip's pose, its position is T_canvas_tip[:, :3, 3];
+                                    tip_sigma_m: the largest 1-sigma uncertainty of that position)
     forces, if a sensor was recorded  sensor_<k>/force_N, sensor_<k>/torque_Nm: force and torque of sensor k, one
                                     row per frame like the poses (same time_s), each the mean of the sensor's
                                     signal over that frame's interval (interpolated across gaps); in the
@@ -34,8 +34,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-PER_FRAME = ("time_s", "frame_number", "observed", "T_canvas_tip", "tip_m", "tip_quat_xyzw", "T_canvas_tool",
-             "contact_probability", "tip_sigma_m", "tip_cov", "mark_distance_mm")      # of the smoothed trajectory
+PER_FRAME = ("time_s", "frame_number", "observed", "T_canvas_tool", "T_canvas_tip", "contact_probability",
+             "tip_sigma_m")                                                           # of the smoothed trajectory
 PER_ACTION = ("index", "start_frame", "end_frame", "start_s", "end_s", "centre_mm", "extent_mm", "cut_depth_mm",
               "groove_height_mm", "surface_height_mm", "tip_distance_mm", "tip_distance_max_mm", "estimators_disagree")
 

@@ -82,7 +82,7 @@ def replay(recording_path: str, clay: str = "physics", out: str | None = None, s
     track = np.load(folder / "trajectory_smoothed.npz")
     rows = range(*np.searchsorted(track["time_s"], seconds or (0, np.inf)))
     measured = measure(recording, canvas, track, actions)
-    plate, cut_depth_m, length_m = measured["plate"], measured["cut_depth_m"], float(track["tool_length_m"])
+    plate, cut_depth_m, length_m = measured["plate"], measured["cut_depth_m"], float(np.linalg.norm(track["tip_in_tool_m"]))
     path = carving_path(track, cut_depth_m)[rows.start:rows.stop]
     dropped = ~track["observed"][rows.start:rows.stop]
     print(f"plate {plate.width_m * 1e3:.1f} mm wide, turned {np.degrees(plate.angle_rad):.0f} deg; cut {cut_depth_m * 1e3:.1f} mm deep; "

@@ -156,20 +156,16 @@ def at_frames(sample_s: np.ndarray, values: np.ndarray, frame_s: np.ndarray) -> 
 
 
 def smoothed_arrays(smoothed, time_s: np.ndarray, frame_number: np.ndarray, recorded: np.ndarray,
-                    action: np.ndarray, mark_distance_mm: np.ndarray) -> tuple[dict, dict]:
+                    action: np.ndarray) -> tuple[dict, dict]:
     """The fields of trajectory_smoothed.npz from the smoother's result (`smoother.Smoothed`), which has
-    one row per camera frame (M of them, see `camera_timeline`). `action` (M,): the action being drawn, 0 = none;
-    `mark_distance_mm` (M,): how far the tip is from that action's marks.
+    one row per camera frame (M of them, see `camera_timeline`). `action` (M,): the action being drawn, 0 = none.
+    Only what cannot be worked out from the other fields is kept (the tip position is T_canvas_tip[:, :3, 3]).
     Returns (fields with one row per frame, fields that hold once for the recording)."""
-    T_canvas_tip, quaternion = tip_poses(smoothed.T_canvas_tool, smoothed.tip_in_tool_m)
+    T_canvas_tip, _ = tip_poses(smoothed.T_canvas_tool, smoothed.tip_in_tool_m)
     known = geo.has_pose(smoothed.T_canvas_tool)          # frames between the first and last pose measurement
     tip_sigma = np.full(len(known), np.nan)
     tip_sigma[known] = np.sqrt(np.linalg.eigvalsh(smoothed.tip_cov[known])[:, -1])      # largest axis, 1 sigma
-    per_frame = dict(time_s=time_s, frame_number=frame_number, observed=recorded,
-                     T_canvas_tip=T_canvas_tip, tip_m=smoothed.tip_m, tip_quat_xyzw=quaternion, tip_sigma_m=tip_sigma,
-                     tip_cov=smoothed.tip_cov, contact_probability=smoothed.contact, action=action,
-                     mark_distance_mm=mark_distance_mm, T_canvas_tool=smoothed.T_canvas_tool,
-                     **{f"weight_{name}": weight for name, weight in smoothed.weights.items()})
-    once = dict(tip_in_tool_m=smoothed.tip_in_tool_m, tool_length_m=np.linalg.norm(smoothed.tip_in_tool_m),
-                surface_tilt=smoothed.surface_tilt, surface_centre_m=smoothed.surface_centre_m)
-    return per_frame, once
+    per_frame = dict(time_s=time_s, frame_number=frame_number, observed=recorded, action=action,
+                     T_canvas_tool=smoothed.T_canvas_tool, T_canvas_tip=T_canvas_tip,
+                     contact_probability=smoothed.contact, tip_sigma_m=tip_sigma)
+    return per_frame, dict(tip_in_tool_m=smoothed.tip_in_tool_m)

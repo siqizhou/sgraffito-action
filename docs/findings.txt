@@ -878,3 +878,20 @@ what it means. Open tasks are in todo.txt.
           to 1e-7 with the same NaN rows. Camera timeline spacing is even (0.0333 s), so one frame interval is
           well defined. Without a sensor: no keys, no file, old fields identical.
   Still not tested: a real Bota recording (topic, stamps, clock against the camera), big-endian messages, MCAP.
+
+2027-01-02  Saved fields reduced to the minimum
+  Decided (owner): "i would like to keep things as minimal as possible" (asked why the smoothed file holds so much).
+  Done:   trajectory_smoothed.npz: time_s, frame_number, observed, frame_index, action, T_canvas_tool,
+          T_canvas_tip, contact_probability, tip_sigma_m, and tip_in_tool_m once. Removed because they follow
+          from these or were diagnostics: tip_m (= T_canvas_tip[:, :3, 3]), tip_quat_xyzw, tip_cov,
+          mark_distance_mm, weight_<estimator>, tool_length_m, surface_tilt, surface_centre_m.
+          actions.npz per action and frame: time_s, frame_number, observed, T_canvas_tool, T_canvas_tip,
+          contact_probability, tip_sigma_m (same removals). Readers changed: evaluate.py (estimator name),
+          sim/replay.py (tool length from tip_in_tool_m), sim/tool_path.py (tip from T_canvas_tip).
+          File size 1.10 -> 0.75 MB (trial1), 1.71 -> 1.16 MB (trial2).
+  Checked: both trials rerun: every kept field identical to before; tip from T_canvas_tip equals the old tip_m
+          exactly; evaluate.py prints the same numbers; a short heightfield replay runs.
+  Not reduced (owner did not ask, listed for them): the per-action summary fields of actions.npz
+          (groove/surface heights, tip_distance_*, estimators_disagree, cut depth noise) and the per-estimator
+          trajectory files, which still carry tip_m, tip_smooth_m, tilt, heading, contact, mark distance.
+  Note:   the agents (16 mocap file, 17 trial 3) were told the new field list.

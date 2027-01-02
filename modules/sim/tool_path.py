@@ -71,7 +71,7 @@ def mark_core_width_m(first_rgb, last_rgb, K, T_cam_canvas, actions) -> float:
 def plate_angle_rad(track) -> float:
     """How the plate is turned about the tool axis [rad]: it is taken to be broadside to the direction the
     tip moves in while carving (median over the carving frames, in the tip frame)."""
-    velocity = np.gradient(track["tip_m"], track["time_s"], axis=0)
+    velocity = np.gradient(track["T_canvas_tip"][:, :3, 3], track["time_s"], axis=0)
     moving = carving_frames(track) & (np.linalg.norm(velocity[:, :2], axis=1) > MOVING_M_S)
     in_tip = np.einsum("nji,nj->ni", track["T_canvas_tip"][moving, :3, :3], velocity[moving])
     heading = np.arctan2(in_tip[:, 1], in_tip[:, 0])     # up and down actions are the same line: average the doubled angle

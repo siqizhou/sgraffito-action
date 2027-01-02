@@ -14,6 +14,12 @@ Results go next to the recording (see Outputs below). Each stage keeps its resul
 a file there to redo that stage, or pass `--force` to redo all.
 `--calibration-from` reuses the cube and tip calibration of another recording of the same tool.
 
+A tool with no marker cube on it (trial 3) is named with a phrase instead; this path also needs SAM 3
+(`third_party/setup_sam.sh`, once):
+
+    source third_party/env_sam.sh
+    $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial3/recording2_realsense.db3 --tool-phrase "white star-shaped object"
+
 Check a trajectory against the marks on the clay (needs the stage caches):
 
     $FP_PYTHON modules/pose/evaluate.py data/trial1/Recording_1.db3 data/trial2/Recording_2.db3
@@ -29,6 +35,8 @@ Check a trajectory against the marks on the clay (needs the stage caches):
 | `canvas.py` | Stage 2: the clay surface and the canvas frame |
 | `marker_cube.py` | Stage 3: the marker cube on the tool: its calibration, and the tool pose it gives per frame |
 | `tool_model.py` | Stage 4: where the tip and the handle are on the tool; the mesh FoundationPose tracks |
+| `tool_masks.py` | Stages 3-5 without a marker cube: the tool outlined in the image by SAM 3, from a phrase |
+| `tool_shape.py` | Stages 3-5 without a marker cube: the tool's mesh, from what the depth camera sees of it |
 | `foundation_pose.py` | Stage 5: a second tool pose per frame, from the FoundationPose network (GPU) |
 | `../actions/` | Stage 6: the actions, from the marks appearing on the canvas |
 | `trajectory.py` | Stage 7: the tip in the canvas frame per estimator; the camera's timeline with dropped frames |
@@ -55,10 +63,11 @@ pose/trajectory_smoothed.npz      the one to use: one estimator, smooth motion a
                                   the recorder dropped (`observed` False: no image and no pose measurement,
                                   estimated from the motion and the canvas, with a larger `tip_sigma_m`):
                                   the tool also carved in dropped frames. `frame_index` = row in the other
-                                  per-frame files, -1 for a dropped frame. Per row: `T_canvas_tip`, `tip_m`,
-                                  `tip_quat_xyzw`, `contact_probability`, `tip_sigma_m` and `tip_cov` (uncertainty),
-                                  `T_canvas_tool`; NaN before the first and after the last pose measurement.
-                                  Once: `tip_in_tool_m`, `surface_tilt` (the clay is not exactly z = 0)
+                                  per-frame files, -1 for a dropped frame. Per row, nothing that follows from
+                                  another field: `time_s`, `frame_number`, `action`, `T_canvas_tool`,
+                                  `T_canvas_tip`, `contact_probability`, `tip_sigma_m` (uncertainty of the
+                                  tip position); NaN before the first and after the last pose measurement.
+                                  Once: `tip_in_tool_m`
 pose/actions.npz                  per action: time span (`start_frame`..`end_frame` in the recording,
                                   `start_row`..`end_row` in trajectory_smoothed.npz), position, cut depth,
                                   estimator agreement; each action's part of the smoothed trajectory under
