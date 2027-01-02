@@ -98,6 +98,7 @@ class Smoothed:
     T_canvas_tool: np.ndarray             # (N, 4, 4) tool pose, in the tool frame of the first estimator
     tip_m: np.ndarray                     # (N, 3) tip in the canvas frame
     tip_cov: np.ndarray                   # (N, 3, 3) its covariance, m^2
+    tip_pose_cov: np.ndarray              # (N, 6, 6) covariance of the tip pose (`smoother_graph.tips`): rad, m
     contact: np.ndarray                   # (N,) probability that the tip is carving
     weights: dict[str, np.ndarray]        # per estimator (N,): 1 = measurement fully trusted, 0 = ignored or missing
     tip_in_tool_m: np.ndarray             # (3,) the tip in the tool frame
@@ -169,10 +170,11 @@ def smooth(times: np.ndarray, measurements: dict[str, np.ndarray], action_id: np
             break
 
     # 3. Results, put back on all frames of the recording.
-    tip, cov = tips(graph, values, n)
+    tip, cov, pose_cov = tips(graph, values, n)
     weights = _weights(values, measurements, models)
     T = np.stack([values.atPose3(X(k)).matrix() for k in range(n)])
     return Smoothed(_pad(T, span, all_frames), _pad(tip, span, all_frames), _pad(cov, span, all_frames),
+                    _pad(pose_cov, span, all_frames),
                     _pad(contact, span, all_frames, 0.0),
                     {name: _pad(weight, span, all_frames, 0.0) for name, weight in weights.items()},
                     values.atPoint3(TIP), values.atVector(TILT), centre_xy, {name: noise[name][0] for name in names})

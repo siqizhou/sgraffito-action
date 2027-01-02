@@ -102,7 +102,8 @@ def replay(recording_path: str, clay: str = "physics", out: str | None = None, s
     untouched = (np.zeros(carved["shape"], np.float32), carved["cell_m"], carved["origin_m"])
     scene = Scene(recording.frame(0).rgb, recording.K, canvas, untouched, plate, length_m, measured["groove_tint"], cut_depth_m)
     T_cam_tip = canvas.T_cam_canvas @ track["T_canvas_tip"]
-    sure = np.nan_to_num(track["tip_sigma_m"], nan=1.0) < SURE_M
+    position_cov = np.nan_to_num(track["tip_pose_cov"][:, 3:, 3:], nan=1.0)        # of the tip position, m^2
+    sure = np.sqrt(np.linalg.eigvalsh(position_cov)[:, -1]) < SURE_M             # its largest axis, 1 sigma
     carving = carving_frames(track)
     shown = np.maximum.accumulate(track["frame_index"])      # the last frame recorded up to each row
 

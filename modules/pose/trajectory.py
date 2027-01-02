@@ -160,12 +160,10 @@ def smoothed_arrays(smoothed, time_s: np.ndarray, frame_number: np.ndarray, reco
     """The fields of trajectory_smoothed.npz from the smoother's result (`smoother.Smoothed`), which has
     one row per camera frame (M of them, see `camera_timeline`). `action` (M,): the action being drawn, 0 = none.
     Only what cannot be worked out from the other fields is kept (the tip position is T_canvas_tip[:, :3, 3]).
+    `tip_pose_cov` (M, 6, 6): the uncertainty of T_canvas_tip, see `smoother_graph.tips` for its axes and units.
     Returns (fields with one row per frame, fields that hold once for the recording)."""
     T_canvas_tip, _ = tip_poses(smoothed.T_canvas_tool, smoothed.tip_in_tool_m)
-    known = geo.has_pose(smoothed.T_canvas_tool)          # frames between the first and last pose measurement
-    tip_sigma = np.full(len(known), np.nan)
-    tip_sigma[known] = np.sqrt(np.linalg.eigvalsh(smoothed.tip_cov[known])[:, -1])      # largest axis, 1 sigma
     per_frame = dict(time_s=time_s, frame_number=frame_number, observed=recorded, action=action,
                      T_canvas_tool=smoothed.T_canvas_tool, T_canvas_tip=T_canvas_tip,
-                     contact_probability=smoothed.contact, tip_sigma_m=tip_sigma)
+                     contact_probability=smoothed.contact, tip_pose_cov=smoothed.tip_pose_cov)
     return per_frame, dict(tip_in_tool_m=smoothed.tip_in_tool_m)

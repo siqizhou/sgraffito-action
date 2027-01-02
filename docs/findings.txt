@@ -927,3 +927,19 @@ what it means. Open tasks are in todo.txt.
           or saved_agreement(pose_dir, a, b) in modules/actions/agreement.py. The HTML page still shows it.
   Checked: both trials rerun: only those three fields are gone from actions.npz, every other field identical; the
           utility returns exactly the values that used to be saved (both trials); load_actions works (18 / 20).
+
+2027-01-02  Uncertainty saved as the 6 x 6 covariance of the tip pose
+  Asked (owner): why only a scalar per tip, and only translation; then "save the 6 x 6 covariance".
+  Done:   tip_pose_cov (frames, 6, 6) replaces tip_sigma_m in trajectory_smoothed.npz and in each action of
+          actions.npz. It is the covariance of a small motion of the tip frame written in that frame: rotation
+          about x, y, z (rad), then shift along x, y, z (m) (GTSAM's order). Computed in smoother_graph.tips from
+          the pose marginal, the tip point marginal and their correlation (the same four extra solves as before).
+          Left out: a shift of the tip point also turns the tip frame's axes slightly (shift / 0.18 m).
+          sim/replay.py takes its "sure" test from the position block.
+  Checked: equals GTSAM's joint marginal of pose and tip point on 12 frames of a trial1 fit (relative difference
+          4e-14); its position block turned into the canvas frame equals the former tip_cov (1e-15) and its
+          largest sigma the former tip_sigma_m (1e-9 m); symmetric, positive; all other fields identical;
+          evaluate.py prints the same numbers on both trials.
+  Numbers: median 1 sigma, recorded / dropped frames: position 0.78 / 1.48 mm and rotation 0.24 / 0.50 deg
+          (trial1); 0.85 / 1.61 mm and 0.27 / 0.53 deg (trial2).
+  Caveat: the smoother is overconfident (evaluation's 2-sigma check), so these are relative, not error bars yet.
