@@ -12,9 +12,8 @@ GPU works again after the reboot (2027-01-02 10:48). Cause of the failures: the 
   /home/siqizhou/second_ssd/caches/from_home, links left in ~/.cache).
 
 RUNNING
-  Agent 24 (2027-01-02, owner: "finish the todo in the document"): clay animation of the first line of trial 1, on the GPU; writes
-  figures/clay_simulation_frames.pdf and clay_simulation.gif and data/agent_results/clay_animation/. On its report: look at the frames,
-  replace the Todo at the end of Section 1.3 by the figure (back up main.tex first), build, show the page. Brief: todo.txt.
+  Nothing. Agent 24 finished the clay animation: it is Figure 5 of main.tex (the Todo is gone). main.tex NOT committed yet
+  (backup data/agent_results/scratch_backup_2027-01-02/main_before_animation.tex); the figure files are.
   Waiting for the owner: verification of the whole document (docs/verification_plan.txt).
   Nothing. Agent 23 finished its check of Section 1.4 (findings, last entry): all its corrections are in main.tex
   (owner: yes; backup main_before_segmentation_corrections.tex). Blue note on the thresholds added after Section 1.4 (owner asked; main_before_threshold_note.tex).
@@ -25,9 +24,6 @@ RUNNING
   main_before_dot_fix.tex). 
   "Only if the tip carved it" fails on trial 3 (findings, last entry): not built in; the repo's code is the committed one. Experiment in
   data/agent_results/dots/. main.tex is committed. Waiting for the owner: start the agents that verify the document (docs/verification_plan.txt)?
-  PAUSED (owner): the animation of the clay simulation for main.tex; a Todo in main.tex marks it. The saved clay
-  simulations predate the current trajectory, the GPU is down, and the CPU takes at least 10-15 min per line (estimate).
-  How to resume: todo.txt, "Animation of the clay simulation".
   Agent 21 (critic of the three FoundationPose sentences in main.tex) reported 2027-01-02: the input list
   misses the initial pose guesses (previous estimate, constant-velocity prediction, ArUco pose when there is a
   marker cube; foundation_pose.py:11-20, run_pose_pipeline.py:178), "in each recorded frame" overclaims (NaN

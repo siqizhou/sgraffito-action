@@ -283,7 +283,7 @@ From clean-up round 2 (proposals, not done)
     tip from motion capture to see which one is wrong (findings 2027-01-02)
 
 # Animation of the clay simulation in main.tex (owner, 2027-01-02; paused until the GPU is back)
-[] first line of trial 1, 9.1-14.6 s, real time, 15 frames per second; left: camera close-up with the marker cube and the
+[x] first line of trial 1, 9.1-14.6 s, real time, 15 frames per second; left: camera close-up with the marker cube and the
    estimated tool drawn on it (yellow line; owner), right: the simulation. Everything is in data/agent_results/clay_animation/
    (git-ignored): render.py makes the frames, package.sh the PDF for the LaTeX package `animate` and a GIF. render.py reads
    carved_*.pkl, which simulate_cpu.py writes (slow); with the GPU, run modules/sim/replay.py on trial 1 and let
@@ -307,10 +307,10 @@ From clean-up round 2 (proposals, not done)
 # Agents verify the whole of main.tex: detailed plan in docs/verification_plan.txt (2027-01-02; waiting for the owner's go, nothing started)
 [] steps 0-4 of the plan
 # When the GPU is back
-[] animation of the clay simulation (see above); the [GPU] checks of the verification plan; the GPU-blocked runs of trial 3 (status.txt)
+[] the [GPU] checks of the verification plan; the GPU-blocked runs of trial 3 (status.txt)
 
 # Agent 24: animation of the clay simulation (owner, 2027-01-02)
-[] simulate the first line with the unchanged PhysicsClay on the current trajectory (not into data/trial1), render with render.py, package as PDF
+[x] (finished; findings 2027-01-02) simulate the first line with the unchanged PhysicsClay on the current trajectory (not into data/trial1), render with render.py, package as PDF
    and GIF, test the `animate` package in a copy of the document; does not edit main.tex
 
 # GPU failures (postponed by the owner, 2027-01-02)

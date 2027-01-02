@@ -1242,3 +1242,13 @@ what it means. Open tasks are in todo.txt.
   Open:   whether the six pieces belong to the stroke beside them (most small pieces lie 1-5 mm from a line; not checked). A real
           recording of dots, or the force/torque sensor, would decide more than further work on trial 3.
   Script: data/agent_results/dots/confirm.py.
+
+2027-01-02  Animation of the clay simulation, first line of trial 1 (agent 24)
+  Result: docs/idea_development/figures/clay_simulation_frames.pdf (2.15 MB, 83 frames, 15 per second, 5.53 s, real time) and
+          clay_simulation.gif (5.4 MB). Figure 5 of main.tex (package `animate`), in place of the Todo; the segmentation is now Figure 6.
+  Found:  unchanged PhysicsClay on the current trajectory, GPU, 11 s. Simulated groove 294.8-372.2 mm along the line, real mark 293.7-370.9 mm;
+          sideways 0.84 mm apart on average (about one camera pixel), 1.66 mm at most. Not an independent test: the trajectory was
+          fitted to these marks. The simulated groove is darker and more uniform than the real mark; a mound of 3.0 mm at the lower end.
+  Open:   playback in Adobe Acrobat not tested (no such viewer here).
+  Regenerate: source third_party/env_sim.sh; PYTHONPATH=modules:data/agent_results/clay_animation; $SIM_PYTHON simulate_gpu.py 9.1 14.6, then
+          render.py 9.1 14.6, then package.sh (all in data/agent_results/clay_animation/, run from the root of the repo).
