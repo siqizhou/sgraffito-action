@@ -24,7 +24,8 @@ RUNNING
   unrecorded camera frames, rotation jitter of about 1 degree) for their sentence "As shown in Figure ...";
   image docs/idea_development/figures/foundation_pose_reliability.png, script (git-ignored)
   data/agent_results/fp_reliability_figure/make_figure.py, run with /home/siqizhou/anaconda3/bin/python.
-  The TCP paragraph stays commented out. The owner's % comments are precious: never remove them. Their comments
+  "TCP Pose Estimation" is written (owner: "then describe there"): tip p estimated in the same smoother, prior from
+  the contact-plane calibration, TCP frame definition, covariance; my old commented draft is replaced. The owner's % comments are precious: never remove them. Their comments
   were lost once because they were unsaved when I wrote the file; ask them to save before writing.
   Backups: /tmp/claude-1000/s/590811535916/scratchpad/main_before_smoother_text.tex, reference_before_gtsam.bib
   (can be wiped).
