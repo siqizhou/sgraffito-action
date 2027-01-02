@@ -120,6 +120,8 @@
 \RequirePackage{caption}
 \RequirePackage{subcaption}
 \captionsetup{font=footnotesize, aboveskip=0pt, belowskip=-10pt}
+% Table captions sit above the table, so the gap under the caption is aboveskip.
+\captionsetup[table]{position=top, aboveskip=10pt, belowskip=6pt}
 \setlength{\intextsep}{10pt plus 2pt minus 2pt}   % space around in-text floats
 
 
@@ -128,6 +130,9 @@
 %% ---------------------------------------------------------------------
 \RequirePackage{array}
 \RequirePackage{multirow}
+%  Extra space between table text and the surrounding \hline rules.
+\setlength{\extrarowheight}{3pt}
+\renewcommand{\arraystretch}{1.2}
 %  Fixed-width, vertically centred columns that allow \newline in a cell:
 %    L{3cm}   C{3cm}   R{3cm}
 \newcolumntype{L}[1]{>{\raggedright\let\newline\\\arraybackslash\hspace{0pt}}m{#1}}
@@ -152,6 +157,16 @@
   {\normalfont\fontsize{15}{15}\bfseries}{\thesection}{1em}{}
 \titlespacing{\subsection}{0pt}{*0}{*0}
 \RequirePackage[titletoc]{appendix}       % \begin{appendices} ... \end{appendices}
+%  After \appendix, floats are numbered by appendix letter: Table A.1, Figure B.2.
+\newcommand{\notes@appendixfloats}{%
+  \setcounter{table}{0}%
+  \setcounter{figure}{0}%
+  \renewcommand{\thetable}{\thesection.\arabic{table}}%
+  \renewcommand{\thefigure}{\thesection.\arabic{figure}}%
+}
+\let\notes@appendix\appendix
+\renewcommand{\appendix}{\notes@appendix\notes@appendixfloats}
+\AtBeginEnvironment{appendices}{\notes@appendixfloats}
 \RequirePackage{setspace}
 \setstretch{1.2}
 \setlength{\parskip}{0.05in}
@@ -228,6 +243,12 @@
   filecolor=blue,  % Color of file links
   pdfview=Fit
 }
+%  \autoref prints "Section" for sections, subsections, subsubsections,
+%  and appendix sections.
+\renewcommand{\sectionautorefname}{Section}
+\renewcommand{\subsectionautorefname}{Section}
+\renewcommand{\subsubsectionautorefname}{Section}
+\renewcommand{\appendixautorefname}{Section}
 
 %% ---------------------------------------------------------------------
 %% 14. Headers and footers
