@@ -18,10 +18,14 @@
 
 % Document-specific packages and macros go here.
 
-% Extra space above every float (figure or table), wherever it is placed.
+% Figures go to the top of a page, also on a page that holds only figures.
+\makeatletter
+\setlength{\@fptop}{0pt}
+\makeatother
+
+% Extra space above every table (they stay in the text).
 \newlength{\spacebeforefloat}
 \setlength{\spacebeforefloat}{1.5\baselineskip}
-\AddToHook{env/figure/begin}{\vspace*{\spacebeforefloat}}
 \AddToHook{env/table/begin}{\vspace*{\spacebeforefloat}}
 
 
@@ -42,51 +46,90 @@ Our goal is to develop a framework for learning sgraffito skills from human demo
 \label{sec:perception_pipeline}
 The perception pipeline takes in a stream of RGB-D images (third-person view) and possibly additional measurements from a force/torque (F/T) sensor. The output is a curated dataset of demonstration data. Each element in the dataset contains the information for one continuous carving action (e.g., a line, a curve, or a dot), which we term as an atomic action. In code it is a Python dictionary of NumPy arrays with the fields and additional details summarized in \autoref{app:demonstration_data}. 
 
+The pipeline is run from the root of the repository with the path of the recording. For a tool with the marker cube:
+\begin{verbatim}
+  source third_party/env.sh
+  $FP_PYTHON modules/pose/run_pose_pipeline.py \
+      data/trial1/Recording_1.db3
+\end{verbatim}
+For a tool without markers, a short text description of the tool is added:
+\begin{verbatim}
+  source third_party/env_sam.sh
+  $FP_PYTHON modules/pose/run_pose_pipeline.py \
+      data/trial3/recording2_realsense.db3 \
+      --tool-phrase "white star-shaped object"
+\end{verbatim}
+The results are saved in the \texttt{pose/} subdirectory next to the recording (\autoref{app:files}).
+
 \subsection{Reference Frame}
 \label{sec:reference_frame}
-We use the ArUco markers on the board to determine the reference frame of the canvas~$\mathcal{F}_\text{0}$. The positions and poses in the curated dataset are in the canvas frame. 
+We use the ArUco markers on the board to determine the reference frame of the canvas~$\mathcal{F}_\text{0}$. The positions and poses in the curated dataset are in the canvas frame. The definition of the canvas frame is shown in \autoref{fig:canvas_frame}. It is computed once per recording by the function \texttt{estimate\_canvas} in \texttt{modules/pose/canvas.py}, which detects the markers with \texttt{MarkerDetector.detect} (\texttt{modules/pose/markers.py}) and fits the plane of the clay surface with \texttt{fit\_plane} (\texttt{modules/pose/geometry.py}). The result is the pose of the canvas frame in the camera frame, \texttt{T\_cam\_canvas} (\autoref{tab:actions_file}).
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\linewidth]{figures/canvas_frame.png}
+    \caption{Definition of the canvas frame~$\mathcal{F}_\text{0}$ (trial~1). (a)~The three ArUco markers on the board (orange) and the axes of the frame; the $z$-axis points out of the canvas. (b)~The $xy$-plane is the plane fitted to the depth measurements of the clay surface. The origin is the center of the origin marker projected onto this plane, the $z$-axis is the normal of the plane, and the $x$-axis points to the projected center of the $x$ marker. The $y$-axis completes the right-handed frame and points up the board towards the $y$ marker.}
+    \label{fig:canvas_frame}
+\end{figure}
 
 
 \subsection{Tool Pose Estimation}
+The pose of the tool is estimated in two steps: FoundationPose estimates the pose of the tool body in the recorded frames (\autoref{sec:foundation_pose}), and a smoother then estimates the poses of the tool body and of the tool tip in all camera frames from the first to the last of these estimates (\autoref{sec:smoother}).
+
+\noindent\textbf{Timing and dropped frames.} All times are from the time stamps of the camera, with zero at the first recorded frame. Each color image is paired with the depth image closest in time, within half a frame period; the time of the pair is that of the depth image. The camera runs at 30\,Hz and numbers its frames, but the recorder drops some of them: 655 of 2445 camera frames in trial~1, 1038 of 3798 in trial~2, and 9 of 8920 in trial~3, with at most 15 consecutive frames (0.5\,s) missing. A jump in the frame number gives the number of dropped frames, and their times are interpolated linearly between the recorded frames before and after the gap. Dropped frames are handled in both steps. First, FoundationPose tracks the tool from one recorded frame to the next. By default, it starts from the previous pose, which can be too far from the current one after a gap; we therefore add other initial guesses (\autoref{sec:foundation_pose}), where the constant-velocity prediction uses the actual time elapsed since the previous estimate. Second, the smoother also estimates the poses in the dropped frames (\autoref{sec:smoother}). In a dropped frame, the pose is determined by the motion model from the neighboring frames and, if the tool may be carving, by the marks on the canvas. The poses in dropped frames are therefore estimates without an image, with a larger covariance, and are marked by \texttt{frame\_index}~$=-1$ in the saved files. The functions for pairing the images and placing the dropped frames in time are \texttt{pair\_indices} (\texttt{modules/data\_parser/data\_parser.py}) and \texttt{camera\_timeline} (\texttt{modules/pose/trajectory.py}).
+
+\subsubsection{FoundationPose}
+\label{sec:foundation_pose}
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\linewidth]{figures/tool_meshes.png}
+    \caption{The masks, the meshes, and the frames of the tool. Top: the masks (orange) and the meshes of the tool body with the tool body frame. (a, b)~Trial~1: the mask from the poses of the ArUco markers and the mesh of the marker cube. (c, d)~Trial~3: the mask from SAM~3 and the final mesh reconstructed from the recording, rendered from the view of the camera in~(c). Bottom: the tool body frame and the TCP frame estimated by the smoother in the same camera frames, on the image (e, g) and with the mesh (f, h). The orange line connects the two origins; the $z$-axis of the TCP frame is along this line.}
+    \label{fig:tool_meshes}
+\end{figure}
+
+\noindent\textbf{Tool mesh.} We first obtain a 3D mesh of the tool body, built from RGB-D images without a generative model (\autoref{fig:tool_meshes}). The mesh defines the tool body frame, which is fixed to the tool; the pose of this frame is estimated afterwards by the tracking. For a tool with the marker cube, the mesh is a cube with the known ArUco patterns on its faces, whose size and layout are calibrated from a recording; the origin of the frame is the center of the cube, and the axes are those of one of its markers. For a tool without markers, we segment the tool in one image per second with SAM~3~\citep{carion2025sam3} from a short text description, and connect the depth pixels inside the mask of one frame to a colored triangle mesh; the origin is the mean of these surface points, and the axes are parallel to those of the camera in that frame. This mesh covers only the side that faces the camera, and it is refined once: after a first tracking, the estimated poses are used to transform the depth pixels of all tracked frames with a mask to the tool body frame, and the mesh is reconstructed from their median depth. The functions for building the mesh are \texttt{calibrate\_cube} (\texttt{marker\_cube.py}), \texttt{build\_mesh} (\texttt{tool\_model.py}), \texttt{text\_masks} (\texttt{tool\_masks.py}), and \texttt{tool\_mesh} (\texttt{tool\_shape.py}) in \texttt{modules/pose/}.
+
+\begin{tcolorbox}[colback=blue!6, colframe=blue, boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt]
+\textbf{Note.} A 3D CAD model of the top part of the tool (i.e., the tracked object, such as the star) can be helpful for the pose estimation. We currently estimate the poses with the geometry reconstructed from the recording, which, for a tool without markers, covers only the sides seen by the camera and is affected by the noise of the depth images. A CAD model would provide the complete geometry and the same tool body frame in all recordings. The effect on the accuracy of the estimates has not been tested yet.
+\end{tcolorbox}
 
 % three short sentences about how foundation pose is used, in my writing style. define input (e.g., the 3d geometry of the box) and output (e.g., pose covariance).
-We use FoundationPose~\citep{wen2024foundationpose} to estimate the pose of the tool body in each recorded frame. The inputs are the RGB-D image, the camera intrinsics, a 3D mesh of the tool body (e.g., the mesh of the marker cube), and a mask of the tool body in the image, which is needed only when the tracking is initialized or reinitialized after a loss. The output is the pose of the mesh in the camera frame, which we re-express in the canvas frame~$\mathcal{F}_\text{0}$. 
+\noindent\textbf{Pose tracking.} We then use FoundationPose~\citep{wen2024foundationpose} to estimate the pose of the tool body in each recorded frame. The inputs are the RGB-D image, the camera intrinsics, the mesh, and either the mask (when the tracking is initialized or reinitialized after a loss) or initial guesses of the pose (in all other frames). The output is the pose of the mesh in the camera frame, which we re-express in the canvas frame~$\mathcal{F}_\text{0}$. The mask is the one from SAM~3 or, for the marker cube, the silhouette of the mesh at the pose of the cube from the markers; it is also used to detect whether the tracking is lost. The initial guesses are the previous pose, the pose predicted from the previous two poses with a constant velocity, and the pose of the cube from the markers or, if no marker is detected, the previous pose shifted in eight directions parallel to the image plane. FoundationPose refines all initial guesses. The score network of FoundationPose compares the rendering of the mesh at each refined pose with the RGB-D image and ranks the poses of the frame; we keep the pose with the highest score. FoundationPose requires an image; it therefore gives no pose in the camera frames that were dropped by the recorder, nor in the recorded frames before the tool is first found or while the tracking is lost (e.g., in trial~1, it gives a pose in 1521 of the 1790 recorded frames and of the 2445 camera frames). The missing poses between the first and the last FoundationPose estimate are filled in by the smoother (\autoref{sec:smoother}). The functions for getting the FoundationPose estimates are \texttt{FoundationPoseTracker.run} (\texttt{foundation\_pose.py}) and \texttt{silhouette} (\texttt{tool\_model.py}) in \texttt{modules/pose/}.
+
+\subsubsection{Smoother}
+\label{sec:smoother}
 % one sentence about the issue that it is not reliable and we use a smoother 
 As shown in \autoref{fig:foundation_pose_reliability}, the FoundationPose estimates are not reliable on their own; they jitter from frame to frame, are missing in the frames where the tool is lost and in the camera frames that were not recorded, and have no covariance. We therefore pass them through a smoother.
 
-\begin{figure}[htbp]
+\begin{figure}[!t]
     \centering
     \includegraphics[width=\linewidth]{figures/foundation_pose_reliability.png}
-    \caption{The FoundationPose estimates of the tool body pose in trial~1, in the canvas frame~$\mathcal{F}_\text{0}$. (a)~The height of the tool body above the canvas over the whole recording: there is no estimate in the first 8.9\,s and in the 655 of the 2445 camera frames that were not recorded. The two boxes are the time windows of~(b) and~(c). (b, c)~The angle of rotation of the tool body from its pose at the start of the window. In~(c), where every camera frame was recorded, the estimates jitter by about $1^\circ$ from frame to frame.}
+    \caption{Comparison of the FoundationPose estimates and the output of the smoother for the tool body pose in trial~1, in the canvas frame~$\mathcal{F}_\text{0}$. (a)~The height of the tool body above the canvas over the whole recording. FoundationPose gives no estimate in the first 8.9\,s and in the 655 of the 2445 camera frames that were not recorded; the smoother gives a pose in every camera frame from the first to the last FoundationPose estimate. The two boxes are the time windows of~(b) and~(c). (b, c)~The rotation of the tool body about the $z$-axis of~$\mathcal{F}_\text{0}$, relative to the smoothed pose at the start of the window; the bands are one, two, and three standard deviations of the smoother to each side, from dark to light. In~(b), where every camera frame was recorded, the median rotation between consecutive frames is $0.8^\circ$ for FoundationPose and $0.2^\circ$ for the smoother. In~(c), the smoother fills in the camera frames that were not recorded, with a larger uncertainty in the longer gaps.}
     \label{fig:foundation_pose_reliability}
 \end{figure}
 
-% one sentence about which smoother was used
-We use a batch factor-graph smoother~\citep{dellaert2017factor} implemented with GTSAM~\citep{gtsam}, which estimates the tool body poses in all camera frames jointly by nonlinear least squares.
-% a short paragraph about the details of the smoothing formulation (along with figures)
-The factor graph is shown in \autoref{fig:smoother_graph}. The unknowns are the tool body pose~$T_k \in SE(3)$ in the canvas frame~$\mathcal{F}_\text{0}$ and its velocity~$v_k \in \mathbb{R}^6$ for each camera frame~$k$ between the first and the last FoundationPose estimate, the position of the tool tip in the tool body frame~$p \in \mathbb{R}^3$, and the tilt of the clay surface~$s \in \mathbb{R}^2$. The factors are (i)~a motion factor between consecutive camera frames, which models the acceleration as white noise; (ii)~a measurement factor for each FoundationPose estimate~$Z_k$, with a Gaussian noise model whose covariance is estimated from the frame-to-frame jitter of the estimates, and a Cauchy loss to reject outliers; (iii)~a prior on~$p$ from a calibration of the tip (standard deviation of 5\,mm) and a weak prior on~$s$; (iv)~a carving factor for each frame that may be carving a mark, which places the tip~$T_k\,p$ on the clay surface and on the center line of the mark, weighted by the probability that the frame is carving this mark; and (v)~a coverage factor for each piece of a mark, which places the piece on the path of the tip at the frame that carved it. The graph is first solved with the motion and measurement factors only. Then, the carving probabilities (from a hidden Markov model over the frames) and the solution of the full graph are updated in turn until the probabilities change by less than~0.02. The outputs are the poses~$T_k$, the tip position~$p$, and the carving probabilities; the covariances of~$T_k$ and~$p$ are the marginals of the solved graph.
-
-\begin{figure}[htbp]
+\begin{figure}[!t]
     \centering
     \begin{tikzpicture}[
         var/.style={circle, draw, minimum size=10mm, inner sep=0pt},
         fac/.style={rectangle, fill=black, minimum size=2.2mm, inner sep=0pt},
-        lab/.style={font=\footnotesize}]
+        lab/.style={font=\footnotesize, align=left}]
         % unknowns
         \foreach \i/\n in {0/k-1, 1/k, 2/k+1} {
             \node[var] (T\i) at (4.2*\i, 0) {$T_{\n}$};
             \node[var] (v\i) at (4.2*\i, -1.8) {$v_{\n}$};
         }
-        \node[var] (p) at (2.1, 2.6) {$p$};
-        \node[var] (s) at (6.3, 2.6) {$s$};
+        \node[var] (p) at (2.1, 3.5) {$p$};
+        \node[var] (s) at (6.3, 3.5) {$s$};
         % (i) motion factors
         \foreach \a/\b in {0/1, 1/2} {
             \node[fac] (m\a) at (4.2*\a+2.1, -0.9) {};
             \draw (T\a) -- (m\a) -- (T\b);
             \draw (v\a) -- (m\a) -- (v\b);
         }
-        \node[lab, anchor=north] at (m0.south) {(i)};
-        \node[lab, anchor=north] at (m1.south) {(i)};
+        \node[lab, align=center, anchor=north] at (m0.south) {(i)~$\phi^\text{mot}_{k-1}$\\smooth motion};
+        \node[lab, align=center, anchor=north] at (m1.south) {(i)~$\phi^\text{mot}_{k}$\\smooth motion};
         \draw (T0) -- ++(-1.4, -0.6);
         \draw (v0) -- ++(-1.4, 0.6);
         \draw (T2) -- ++(1.4, -0.6);
@@ -94,42 +137,75 @@ The factor graph is shown in \autoref{fig:smoother_graph}. The unknowns are the 
         \node at (-2.0, -0.9) {$\cdots$};
         \node at (10.4, -0.9) {$\cdots$};
         % (ii) measurement factors
-        \foreach \i/\n in {0/k-1, 2/k+1} {
-            \node[fac] (z\i) at (4.2*\i-1.1, 0.9) {};
+        \foreach \i/\n/\x/\side in {0/k-1/-1.1/east, 2/k+1/9.5/west} {
+            \node[fac] (z\i) at (\x, 0.9) {};
             \draw (T\i) -- (z\i);
-            \node[lab, anchor=east] at (z\i.west) {(ii)~$Z_{\n}$};
+            \node[lab, anchor=\side, xshift={\i*5pt-5pt}] at (z\i.center) {(ii)~$\phi^\text{meas}_{\n}$\\FoundationPose\\estimate $Z_{\n}$};
         }
         % (iii) priors
-        \node[fac] (pp) at (0.9, 2.6) {};
+        \node[fac] (pp) at (0.9, 3.5) {};
         \draw (p) -- (pp);
-        \node[lab, anchor=east] at (pp.west) {(iii)};
-        \node[fac] (ps) at (7.5, 2.6) {};
+        \node[lab, anchor=east] at (pp.west) {(iii)~$\phi^{p}$\\calibration of the tip};
+        \node[fac] (ps) at (7.5, 3.5) {};
         \draw (s) -- (ps);
-        \node[lab, anchor=west] at (ps.east) {(iii)};
+        \node[lab, anchor=west] at (ps.east) {(iii)~$\phi^{s}$\\weak prior on the tilt};
         % (iv) carving factor
-        \node[fac] (c) at (4.2, 1.5) {};
+        \node[fac] (c) at (4.2, 2.0) {};
         \draw (T1) -- (c);
         \draw (p) -- (c);
         \draw (s) -- (c);
-        \node[lab, anchor=west] at (c.east) {(iv)};
+        \node[lab, anchor=north west] at (c.east) {(iv)~$\phi^\text{carve}_{k}$\\tip on the clay and on the mark};
         % (v) coverage factor
-        \node[fac] (g) at (1.5, 1.2) {};
+        \node[fac] (g) at (1.6, 2.1) {};
         \draw (T1) -- (g);
         \draw (p) -- (g);
-        \node[lab, anchor=east] at (g.west) {(v)};
+        \node[lab, anchor=east] at (g.west) {(v)~$\phi^\text{cover}_{i}$\\piece $i$ of the mark\\on the tip path};
     \end{tikzpicture}
     \vspace{8pt}
-    \caption{The factor graph of the smoother for three consecutive camera frames. Circles are unknowns and squares are factors, numbered as in the text. In this example, FoundationPose has no estimate for frame~$k$ (no measurement factor), and frame~$k$ is carving a mark (carving and coverage factors).}
+    \caption{The factor graph of the smoother for three consecutive camera frames. Circles are unknowns and squares are factors~$\phi$, numbered as in the text, each with a short note on what it enforces. In this example, FoundationPose has no estimate for frame~$k$ (no measurement factor), and frame~$k$ is carving a mark (carving and coverage factors).}
     \label{fig:smoother_graph}
 \end{figure}
 
-The TCP is the tip of the tool. Its position in the tool body frame~$p$ is constant over a recording and is estimated in the smoother together with the tool body poses~$T_k$ (\autoref{fig:smoother_graph}). The prior on~$p$ is computed before the smoothing: it is the point of the tool body frame that lies on the canvas plane (within 1.5\,mm) in the largest number of frames, found with RANSAC and refined by least squares. The poses used for this prior are those of the marker cube from its ArUco markers in trials~1 and~2, and the FoundationPose estimates for a tool without markers. The TCP frame has its origin at~$p$ and its $z$-axis along the line from the origin of the tool body frame to~$p$; its $x$-axis is the axis of the tool body frame that is closest to perpendicular to the $z$-axis, made perpendicular to it. The TCP pose in camera frame~$k$ is the tool body pose~$T_k$ composed with this constant transformation. Its $6 \times 6$ covariance is computed from the solved graph and accounts for the uncertainty of both~$T_k$ and~$p$ (\texttt{T\_canvas\_tip}, \texttt{tip\_pose\_cov}, and \texttt{tip\_in\_tool\_m} in \autoref{tab:trajectory_smoothed}).
+% one sentence about which smoother was used
+\noindent\textbf{Factor graph.} We use a batch factor-graph smoother~\citep{dellaert2017factor} implemented with GTSAM~\citep{gtsam}, which estimates the tool body poses in all camera frames jointly by nonlinear least squares.
+% a short paragraph about the details of the smoothing formulation (along with figures)
+The factor graph is shown in \autoref{fig:smoother_graph}. The unknowns, for the camera frames~$k$ (at 30\,Hz, including the dropped frames) from the first to the last FoundationPose estimate, are:
+\begin{itemize}
+    \item $T_k \in SE(3)$, the tool body pose in the canvas frame~$\mathcal{F}_\text{0}$: the rotation of the tool body and the position of its origin;
+    \item $v_k = (\omega_k, u_k) \in \mathbb{R}^6$, the velocity of the tool body: the angular velocity~$\omega_k \in \mathbb{R}^3$ (rad/s) about the $x$-, $y$-, and $z$-axes of the tool body frame, and the linear velocity~$u_k \in \mathbb{R}^3$ (m/s) of its origin along the same axes;
+    \item $p \in \mathbb{R}^3$, the position of the tool tip in the tool body frame, constant over the recording; and
+    \item $s = (s_x, s_y) \in \mathbb{R}^2$, the tilt of the clay surface: its slopes along the $x$- and $y$-axes of~$\mathcal{F}_\text{0}$. The surface is at the height $s_x (x - c_x) + s_y (y - c_y)$, where $(c_x, c_y)$ is the center of the work area (the median position of the tip).
+\end{itemize}
+\noindent\textbf{Factors.} Each factor defines an error, which measures how much the unknowns disagree with one piece of information (e.g., a FoundationPose estimate). The smoother finds the unknowns that minimize the sum of the squared errors of all factors, each divided by its standard deviation; a factor with a smaller standard deviation thus has more influence:
+\begin{equation}
+    \min_{\{T_k,\, v_k\},\, p,\, s} \;\; \sum_{j} \rho_j\!\left( e_j^\top\, \Sigma_j^{-1}\, e_j \right),
+    \label{eq:smoother_cost}
+\end{equation}
+where $j$ runs over all factors, $e_j$ is the error of factor~$j$ (a vector), $\Sigma_j$ is its covariance (with the squared standard deviations on the diagonal), and $\rho_j$ is the Cauchy loss for the factors~(ii) and~(v), which limits the influence of outliers, and the identity for the others. The factors, each with the source of its information, are:
+\begin{enumerate}[(i)]
+    \item \emph{Motion}~$\phi^\text{mot}_{k}$ (source: the assumption that the velocity is nearly constant), between the consecutive camera frames~$k$ and~$k+1$, which are $\Delta t_k$ apart. The motion of the tool body between the two frames is $\xi_k = \text{Log}(T_k^{-1} T_{k+1}) \in \mathbb{R}^6$ (three elements of rotation, then three of translation, as in~$v_k$). The error has 12~elements: $\xi_k - \Delta t_k\, v_k$, the deviation from a motion with constant velocity, and $J_k\, v_{k+1} - v_k$, the change of the velocity, where $J_k$ is the derivative of $\text{Log}$ at~$\xi_k$ (close to the identity for a small motion). The acceleration is modeled as white noise, with one intensity for the rotation and one for the translation, both estimated from the FoundationPose estimates. In dropped frames, which have no measurement, this factor connects the poses before and after the gap by a smooth motion with a nearly constant velocity.
+    \item \emph{Measurement}~$\phi^\text{meas}_{k}$ (source: FoundationPose), for each FoundationPose estimate~$Z_k \in SE(3)$ of the tool body pose. The error is $\text{Log}(Z_k^{-1} T_k) \in \mathbb{R}^6$, the difference between the two poses (three elements of rotation, then three of translation). Its standard deviations, one for the rotation and one for the translation, are estimated from the frame-to-frame jitter of the estimates (e.g., $0.4^\circ$ and 0.3\,mm in trial~1). A Cauchy loss reduces the weight of outliers.
+    \item \emph{Priors}~$\phi^{p}$ (source: the calibration of the tip) and~$\phi^{s}$ (source: the assumption that the clay surface is close to the $xy$-plane of~$\mathcal{F}_\text{0}$). A prior is a starting value with an uncertainty: $p$ and~$s$ are refined by the smoother together with the other unknowns. The error of~$\phi^{p}$ is $p - p_0 \in \mathbb{R}^3$, where $p_0$ is the tip position from the calibration, with a standard deviation of 5\,mm per element. The error of~$\phi^{s}$ is $s \in \mathbb{R}^2$, with a standard deviation of~0.1 per slope; this prior is weak and only keeps the tilt defined when few frames are carving.
+    \item \emph{Carving}~$\phi^\text{carve}_{k}$ (source: the marks detected on the canvas and the clay surface), for each frame that may be carving a mark. The error has three elements, computed from the tip position~$T_k\,p$: its height above the clay surface (standard deviation of 1\,mm), its distance from the center line of the mark (standard deviation~$\sigma_\text{g}$, the spread of the pixels of the marks about their center lines), and its distance beyond the end of the mark (standard deviation of half a pixel of the mark image). The factor is weighted by the probability that the frame is carving this mark. For an action without a visible mark, only the height is used.
+    \item \emph{Coverage}~$\phi^\text{cover}_{i}$ (source: the marks detected on the canvas and the times at which they appear in the images), for each piece~$i$ of the center line of a mark, $\sigma_\text{g}$~long. The piece is assigned to the frame that carved it: among the frames in the time interval in which the piece appeared in the images, the one whose tip position fits the piece best. The error is the distance from the piece to the path of the tip at this frame (one element) or, if the path ends before the piece, the offset between the tip and the piece along~$x$ and~$y$ (two elements). The standard deviation is~$\sigma_\text{g}$, with a Cauchy loss.
+\end{enumerate}
+\noindent\textbf{Solution and outputs.} The graph is first solved with the motion and measurement factors only. Then, the carving probabilities (from a hidden Markov model over the frames) and the solution of the full graph are updated in turn until the probabilities change by less than~0.02. The outputs are the poses~$T_k$, the tip position~$p$, and the carving probabilities; the covariances of~$T_k$ and~$p$ are the marginals of the solved graph. The smoother is implemented in \texttt{smooth} (\texttt{modules/pose/smoother.py}); the two graphs are built by \texttt{pose\_graph} and \texttt{carving\_graph} (\texttt{modules/pose/smoother\_graph.py}), and the carving probabilities are computed by \texttt{carving\_states} (\texttt{modules/pose/smoother\_carving.py}).
+
+\noindent\textbf{Tool center point (TCP).} The TCP is the tip of the tool. Its position in the tool body frame~$p$ is constant over a recording and is estimated in the smoother together with the tool body poses~$T_k$ (\autoref{fig:smoother_graph}). The prior on~$p$ is computed before the smoothing: it is the point of the tool body frame that lies on the canvas plane (within 1.5\,mm) in the largest number of frames, found with RANSAC and refined by least squares. The poses used for this prior are those of the marker cube from its ArUco markers in trials~1 and~2, and the FoundationPose estimates for a tool without markers. The TCP frame (\autoref{fig:tool_meshes}, bottom) has its origin at~$p$ and its $z$-axis along the line from the origin of the tool body frame to~$p$; its $x$-axis is the axis of the tool body frame that is closest to perpendicular to the $z$-axis, made perpendicular to it. The TCP pose in camera frame~$k$ is the tool body pose~$T_k$ composed with this constant transformation. Its $6 \times 6$ covariance is computed from the solved graph and accounts for the uncertainty of both~$T_k$ and~$p$ (\texttt{T\_canvas\_tip}, \texttt{tip\_pose\_cov}, and \texttt{tip\_in\_tool\_m} in \autoref{tab:trajectory_smoothed}). The prior is computed by \texttt{calibrate\_tip} (\texttt{modules/pose/tool\_model.py}), the TCP frame by \texttt{tip\_frame} (\texttt{modules/pose/trajectory.py}), and the covariance by \texttt{tips} (\texttt{modules/pose/smoother\_graph.py}).
+
+\begin{tcolorbox}[colback=blue!6, colframe=blue, boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt]
+\textbf{Note.} The TCP frame is specific to the tracked object. Its $x$- and $y$-axes follow from the axes of the tool body frame, which are defined differently for the marker cube and for the star-shaped tool; for the same orientation of the tool tip, the saved TCP poses can therefore differ by a rotation about the $z$-axis (about $180^\circ$ between trials~1 and~3). Demonstrations recorded with different tracked objects must not be combined in one dataset without first aligning their TCP frames. Recordings with the same object share one TCP frame convention only if they also share the tool body frame: for the marker cube, this is ensured by reusing the calibration of one recording (\texttt{-{}-calibration-from}); for a tool without markers, the tool body frame is currently defined anew in each recording.
+\end{tcolorbox}
 
 \subsection{Tool-Canvas Simulation}
-We replay the estimated TCP trajectory in a simulation of the canvas and render it next to the camera images, such that the estimates can be checked visually. The simulation is not used in the estimation. It takes in the TCP poses in all camera frames (\texttt{trajectory\_smoothed.npz}) and carves a model of the clay in the frames where the carving probability is above~0.5. In these frames, the position of the TCP along the canvas and its orientation are the estimated ones, and its height is set to one cut depth below the clay surface. The tip of the tool is modeled as a flat plate; its width, its rotation about the tool axis, and the cut depth are measured from the recording. The clay is simulated either with the material point method, where the plate pushes the clay aside, or with a height map, where the clay that the plate sweeps through is removed. The carved surface and the tool are rendered with MuJoCo through the camera of the recording.
+We replay the estimated TCP trajectory in a simulation of the canvas and render it next to the camera images, such that the estimates can be checked visually. This replay is not used in the estimation. The smoother uses only the marks detected in the camera images, without simulating the clay: in the frames that are likely carving, its carving and coverage factors (factors~(iv) and~(v) in \autoref{fig:smoother_graph}) favor poses for which the tip lies on the clay surface and on the detected mark. The replay takes in the TCP poses in all camera frames (\texttt{trajectory\_smoothed.npz}) and carves a model of the clay in the frames where the carving probability is above~0.5. In these frames, the position of the TCP along the canvas and its orientation are the estimated ones, and its height is set to one cut depth below the clay surface. The tip of the tool is modeled as a flat plate; its width, its rotation about the tool axis, and the cut depth are measured from the recording. The clay is simulated either with the material point method~\citep{hu2018moving}, where the plate pushes the clay aside, or with a height map, where the clay that the plate sweeps through is removed. We implement the material point method in Warp~\citep{macklin2022warp}, a Python library that compiles the simulation for the GPU, and simulate only a small window of clay that moves with the tool. The carved surface and the tool are rendered with MuJoCo~\citep{todorov2012mujoco} through the camera of the recording. The replay is implemented in \texttt{replay} (\texttt{modules/sim/replay.py}); the two clay models are \texttt{PhysicsClay} (\texttt{modules/sim/physics\_clay.py}) and \texttt{HeightfieldClay} (\texttt{modules/sim/clay.py}).
+
+\begin{tcolorbox}[colback=blue!6, colframe=blue, boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt]
+\textbf{Note.} The simulation is a visual check and has the following limits. (a)~It is not an independent test of the TCP trajectory: the trajectory is fitted to the marks in the smoother, and the height of the tip is set to the cut depth. (b)~The clay cannot tear or break off; the simulated lines therefore end with a mound of clay that the real marks do not have. (c)~The material parameters are textbook values and are not measured from the clay used. (d)~The depth and the width of the simulated groove converge as the grid is refined, but the ridges beside the groove do not. Limits~(b) to~(d) concern the material point method only.
+\end{tcolorbox}
 
 \subsection{Action Segmentation}
-We segment a recording into atomic actions based on the marks that appear on the canvas. The camera images are warped to a front view of the canvas (\autoref{app:fields}), and the mark pixels are the pixels that are darker in the finished canvas than in the clean canvas. For each mark pixel, we determine the frame in which it turns from clay into mark, where the frames in which the pixel is covered by the hand or the tool are ignored. An action is a time interval in which the mark pixels appear faster than 40~pixels per second. Two intervals are merged if the pause between them is shorter than 0.3\,s, or shorter than 2\,s when the carving resumes on the same connected mark, and an interval with fewer than 50~mark pixels is discarded. The footprint of an action is the set of mark pixels that appear in its interval and lie on its connected mark. Since the hand and the tool cover a mark while it is carved, these intervals start late. The frames of an action are therefore determined from the smoothed TCP trajectory: the interval is extended to, and cut at, the first and the last frame in which the carving probability is above~0.5 and the mark closest to the TCP is the mark of this action.
+We segment a recording into atomic actions based on the marks that appear on the canvas. The camera images are warped to a front view of the canvas (\autoref{app:fields}), and the mark pixels are the pixels that are darker in the finished canvas than in the clean canvas. For each mark pixel, we determine the frame in which it turns from clay into mark, where the frames in which the pixel is covered by the hand or the tool are ignored. An action is a time interval in which the mark pixels appear faster than 40~pixels per second. Two intervals are merged if the pause between them is shorter than 0.3\,s, or shorter than 2\,s when the carving resumes on the same connected mark, and an interval with fewer than 50~mark pixels is discarded. The footprint of an action is the set of mark pixels that appear in its interval and lie on its connected mark. Since the hand and the tool cover a mark while it is carved, these intervals start late. The frames of an action are therefore determined from the smoothed TCP trajectory: the interval is extended to, and cut at, the first and the last frame in which the carving probability is above~0.5 and the mark closest to the TCP is the mark of this action. The actions and their footprints are determined by \texttt{detect\_actions} (\texttt{modules/actions/marks.py}), and the frames of each action by \texttt{carving\_frames} (\texttt{modules/actions/alignment.py}).
 
 \clearpage
 \appendix
@@ -188,7 +264,7 @@ In the file, the per-action fields \texttt{footprint\_centre\_mm}, \texttt{footp
 \label{app:fields}
 \autoref{tab:atomic_action} lists the fields of one action, as returned by \texttt{load\_actions(".../pose")}, \autoref{tab:actions_file} lists the fields that \texttt{actions.npz} stores once per recording, while \autoref{tab:trajectory_smoothed} lists the fields of the full trajectory data saved in \texttt{trajectory\_smoothed.npz}. \autoref{fig:data_format} shows the variables defined related to the canvas marks and the estimated tool poses. Note that positions and poses are in the canvas frame $\mathcal{F}_\text{0}$, with origin at the centre of the bottom-left board marker, on the clay surface, $+x$ to the right, $+y$ up along the canvas, and $+z$ out of the clay. Where applicable, units are appended to the field name: \texttt{\_m} metres, \texttt{\_mm} millimetres, \texttt{\_s} seconds since the start of the recording. $N$ is the number of camera frames in the action, including dropped frames. $H \times W$ is the size of a \emph{front view}, an image of the canvas as seen from straight in front (about 1~mm per pixel, so its size follows the size of the canvas: $399 \times 399$ pixels in trial~1; the exact scale is \texttt{map\_mm\_per\_px}), indexed \texttt{[y, x]} from the canvas origin.
 
-\begin{figure}[!ht]
+\begin{figure}[!t]
     \centering
     % the class sets belowskip=-10pt for every caption; for the sub-captions that would pull the main caption over them
     \captionsetup[subfigure]{aboveskip=3pt, belowskip=4pt}
@@ -206,7 +282,7 @@ In the file, the per-action fields \texttt{footprint\_centre\_mm}, \texttt{footp
         \label{fig:data_format_tool}
     \end{subfigure}
     \caption{The fields of \autoref{tab:atomic_action} and \autoref{tab:trajectory_smoothed}, drawn for action~11 of trial~1.
-    \textbf{(a)}~The front view \texttt{canvas\_after\_rgb} of the action. The canvas frame $\mathcal{F}_\text{0}$ has origin at the centre of the bottom-left board marker, with $xy$-plane being the canvas and $z$ pointing out of the canvas plane. \texttt{footprint} (white outline) is the set of pixels that the action carved. \texttt{footprint\_box\_mm} (dashed yellow rectangle) is the box that encloses the footprint and \texttt{footprint\_centre\_mm} (yellow cross) the mean position of its pixels. The blue line is the path of the TCP, one dot per frame, stored in \texttt{T\_canvas\_tip}.
+    \textbf{(a)}~The front view \texttt{canvas\_after\_rgb} of the action. The canvas frame $\mathcal{F}_\text{0}$ has origin at the centre of the bottom-left board marker projected onto the clay surface, with $xy$-plane being the canvas and $z$ pointing out of the canvas plane. \texttt{footprint} (white outline) is the set of pixels that the action carved. \texttt{footprint\_box\_mm} (dashed yellow rectangle) is the box that encloses the footprint and \texttt{footprint\_centre\_mm} (yellow cross) the mean position of its pixels. The blue line is the path of the TCP, one dot per frame, stored in \texttt{T\_canvas\_tip}.
     \textbf{(b)}~One camera frame of the recording during the same action.  \texttt{T\_canvas\_tool} is the pose of the tool body; its frame is that of the tracked 3D model, here the marker cube, with the origin at the centre of the cube. \texttt{T\_canvas\_tip} is the pose of the TCP, with the origin at the tip of the blade. \texttt{tip\_in\_tool\_m} (dashed line) is the position of the tip in the frame of the tool body; the $z$ axis of the TCP continues this line.}
     \label{fig:data_format}
     \end{figure}
