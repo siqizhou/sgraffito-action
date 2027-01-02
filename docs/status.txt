@@ -60,6 +60,9 @@ RUNNING
   main_before_score.tex in the scratchpad.
   FoundationPose section: states that it gives poses only in recorded frames where the tool is tracked (owner asked).
   Backup main_before_observed.tex in the scratchpad.
+  Figure 3 is now a comparison of FoundationPose and the smoother (owner asked); same file name and script; the earlier
+  version is make_figure_fp_only.py next to it. Median rotation between consecutive frames, 26.5-29.5 s of trial 1:
+  0.80 deg FoundationPose, 0.22 deg smoother. Backup main_before_fig3.tex in the scratchpad.
   "Tool-Canvas Simulation" and "Action Segmentation" (owner's new subsubsections under TCP Pose Estimation) are
   written from modules/sim and modules/actions; backup main_before_sim_seg.tex in the scratchpad.
   "TCP Pose Estimation" is written (owner: "then describe there"): tip p estimated in the same smoother, prior from
