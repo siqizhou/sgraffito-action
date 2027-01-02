@@ -15,6 +15,9 @@ RUNNING
   Nothing. Agent 24 finished the clay animation: it is Figure 5 of main.tex (the Todo is gone). main.tex is committed and pushed
   (backup from before the animation: data/agent_results/scratch_backup_2027-01-02/main_before_animation.tex).
   It now shows the first three lines (9.1-22.6 s), as the owner asked.
+  RUNNING (2027-01-02, owner): table of the pipeline stages with computation times (per frame and overall, trial 1) for the introduction of
+  Section 1. Measured with data/agent_results/pipeline_timing/time_pipeline.py (two full runs, idle machine; results run1/, run2/ times.json).
+  THEN (owner: "After this run the agent check (also check the reported computation times)"): start docs/verification_plan.txt.
   Waiting for the owner: verification of the whole document (docs/verification_plan.txt).
   Nothing. Agent 23 finished its check of Section 1.4 (findings, last entry): all its corrections are in main.tex
   (owner: yes; backup main_before_segmentation_corrections.tex). Blue note on the thresholds added after Section 1.4 (owner asked; main_before_threshold_note.tex).

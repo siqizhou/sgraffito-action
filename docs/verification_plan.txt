@@ -1,5 +1,8 @@
 Plan: agents verify the whole of docs/idea_development/main.tex
-Written 2027-01-02. Status: NOT STARTED, waiting for the owner's go. Priority: accuracy and rigor, not speed.
+Written 2027-01-02. Status: APPROVED by the owner 2027-01-02; starts when the table of computation times is in main.tex.
+Added by the owner: also check the reported computation times (agent A; measure again on the idle machine, before the other agents start).
+Figure numbers since this was written: the clay animation is Figure 5 (agent C), the segmentation figure is Figure 6.
+ Priority: accuracy and rigor, not speed.
 
 GOAL
   Every checkable statement of the document is checked against the code, the saved data, or the source it cites, and has a verdict with
