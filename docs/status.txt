@@ -1,17 +1,16 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-02 03:40 (machine clock)
+Last updated: 2027-01-02 05:00 (machine clock)
 
 GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator (FoundationPose + GTSAM
   smoother, no fusion), working without the ArUco cube, checked against motion capture on trial3.
 
 RUNNING
-  No agents. Background job (started ~03:20): trial3 pipeline rerun so that data/trial3/pose/ is in the current
-  file format; log data/agent_results/trial3/pipeline_rerun_new_format.log; about 40 min (smoother). If it died:
-    $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial3/recording2_realsense.db3 --tool-phrase "white star-shaped object"
-  (stages 1-5 come from the caches, no GPU needed).
+  Nothing. data/trial3/pose/ is in the current file format (rerun finished; the two later field renames,
+  action_index in both files, were applied to its saved files by renaming the keys, values untouched).
+  Current focus (owner): finish docs/idea_development/main.tex first; the trial3 problems below wait.
 
 DONE THIS SESSION (all in findings.txt, 2027-01-02)
   One smoothed file; FoundationPose always runs; poses inside actions.npz; force/torque reader and synchronised
