@@ -25,7 +25,7 @@ RULES FOR EVERY AGENT (copy into each brief; see also .claude/skills/brief-agent
   R3  Run it if it can be run. A number is recomputed, not looked up. Use trials 1, 2 and 3, not trial 1 alone.
   R4  One verdict per id: CORRECT-RUN, CORRECT-READ, WRONG, IMPRECISE, CANNOT-CHECK. CORRECT-READ says why it was not run.
       No id may be left out. "Looks fine" is not a verdict.
-  R5  WRONG and IMPRECISE come with evidence, the consequence for a reader, and a minimal replacement (American spelling, one fact per sentence).
+  R5  WRONG and IMPRECISE come with evidence, the consequence for a reader, and a minimal replacement (Canadian spelling, one fact per sentence).
   R6  Also report what the text omits if it changes the results, apart from details a method section can leave out.
   R7  Do not invent problems. Mark taste as taste, and keep it apart.
   R8  Read-only: no edits, commits, pushes or stashes in the repo; nothing written into data/trial*. Output goes to

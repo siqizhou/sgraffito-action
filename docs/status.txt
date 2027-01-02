@@ -17,6 +17,7 @@ RUNNING
   It now shows the first three lines (9.1-22.6 s), as the owner asked.
   Table of computation times: done, Table 1 in the introduction of Section 1. main.tex NOT committed since (backup from before:
   data/agent_results/scratch_backup_2027-01-02/main_before_timing_table.tex).
+  OWNER (done in main.tex): Canadian spelling everywhere (centre, colour, metre, -ize, artifact); "marker cube" instead of "marker box".
   OWNER: the clay simulation is missing in Table 1. Add it below the total as an optional check, not part of the pipeline. Measure all of
   trial 1 with data/agent_results/pipeline_timing/time_replay.sh when agent T has finished (needs the GPU), before agents A-D start.
   RUNNING (owner's go): docs/verification_plan.txt. Frozen document: data/agent_results/verify_doc/main_frozen.tex. Order: agent T (computation
