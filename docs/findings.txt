@@ -1271,3 +1271,8 @@ what it means. Open tasks are in todo.txt.
   Open:   trials 2 and 3 not timed. Scripts and logs: data/agent_results/pipeline_timing/ (make_table.py writes the table).
   Checked: agent T with its own script, one more full run: 304.0 s, every row within 4 %; outputs identical. Before the first use the networks are
           compiled for the GPU, which adds time (not measured). Canvas: always 80 frames, so its time does not grow with the recording.
+
+2027-01-02  Computation time of the clay simulation, all of trial 1 (owner: add it to Table 1, both clay models)
+  Found:  material point method 172.5 and 172.8 s (GPU), 2.1 times the length of the recording; height map 0.96 s (CPU, 10 repeats); measuring the
+          cut, rendering and writing the video 105 s (the renderer uses the GPU: nvidia-smi lists the process as C+G). Whole command 4 min 38 s.
+  Means:  the 0.14 s for the height map in older entries do not hold for the current code.

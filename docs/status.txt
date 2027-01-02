@@ -23,9 +23,11 @@ RUNNING
   newly frozen main.tex. Table rows for the simulation: make_table.py, from replay2 and replay3 (replay1 was disturbed).
   OWNER: the clay simulation is missing in Table 1. Add it below the total as an optional check, not part of the pipeline. Measure all of
   trial 1 with data/agent_results/pipeline_timing/time_replay.sh when agent T has finished (needs the GPU), before agents A-D start.
+  OWNER ASLEEP since 2027-01-02 11:40; wants a SUMMARY IN THE MORNING. Table 1 is final (simulation 172.7 s, height map 1.0 s, rendering 105 s).
+  main.tex not committed (no word yet); it must not be changed by me beyond what the owner asked.
   RUNNING (owner's go): docs/verification_plan.txt. Frozen document: data/agent_results/verify_doc/main_frozen.tex. Order: agent T (computation
   times, needs a quiet machine) together with agent E (consistency, references); E HAS REPORTED (18 wrong, of them 14 British spelling; 36 imprecise;
-  not yet verified by me, nothing changed in main.tex; verify_doc/E/report.txt); when T has reported: agents A, B, C, D; then F; then the
+  not yet verified by me, nothing changed in main.tex; verify_doc/E/report.txt); when T has reported: agents A, B, C, D (started about 11:42 on a newly frozen document; G = undiscussed and unused files); then F; then the
   list for the owner. Reports: data/agent_results/verify_doc/<agent>/report.txt and verdicts.txt. If an agent died, start it again from the plan.
   Waiting for the owner: verification of the whole document (docs/verification_plan.txt).
   Nothing. Agent 23 finished its check of Section 1.4 (findings, last entry): all its corrections are in main.tex
