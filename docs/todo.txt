@@ -268,3 +268,6 @@ From clean-up round 2 (proposals, not done)
     consistency; few concrete clarity items. Report: line, quoted words, evidence, smallest correction.
 19. Data format figure: deliverables and rules as in status.txt RUNNING. Trial 1; one clearly visible action;
     RGB triads for the frames; labels are the field names of Tables 1 and 2; legible at 8 cm width; script kept.
+
+[ ] Reuse the star mesh and tool body frame across recordings (as --calibration-from does for the cube), so that
+    star demonstrations share one TCP frame (found 2027-01-02; needed before recording more star demonstrations)

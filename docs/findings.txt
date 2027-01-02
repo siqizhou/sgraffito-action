@@ -1134,3 +1134,13 @@ what it means. Open tasks are in todo.txt.
   Means:  the trial 3 tip is right across the lines and wrong along them, and its covariance is far too small.
           Trial 1 in the same figure: the tip frame lies on the tool tip in the image (looked at, not measured).
   Open:   the cause. Likely (not tested): the lines are all vertical, so the marks hardly fix the tip along them.
+
+2027-01-02  The TCP frame convention differs between the marker cube and the star
+  Found:  mean TCP axes in the canvas frame while carving. x axis: trial 1 [-0.97 -0.22 0.06], trial 2
+          [-0.99 -0.09 0.09], trial 3 [0.94 0.05 -0.01], so trial 3 is turned by about 180 degrees about z. z axis:
+          [-0.09 0.15 -0.98], [-0.09 0.09 -0.99], [-0.01 0.19 -0.92], the same meaning in all three.
+  Means:  the tip position and the z axis are comparable between the tools; the x and y axes are not. Do not mix
+          cube and star demonstrations in one dataset without aligning the frames. Noted in main.tex.
+  Open:   two recordings of the star do not share the convention either: the mesh, and with it the tool body frame,
+          is defined anew in each recording (stage_tool_without_markers reuses no calibration). From the code; there
+          is only one star recording, so not measured.
