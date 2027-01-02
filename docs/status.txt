@@ -81,6 +81,7 @@ RUNNING
   Motion factor (i): one sentence on how dropped frames are bridged (owner: yes). Backup main_before_gap_sentence.tex.
   Factors paragraph: what an error is, and the cost that the smoother minimizes as an equation (owner: yes). Backup
   main_before_cost.tex in the scratchpad.
+  Each factor in the list names the source of its information (owner asked). Backup main_before_sources.tex.
   "Tool-Canvas Simulation" and "Action Segmentation" (owner's new subsubsections under TCP Pose Estimation) are
   written from modules/sim and modules/actions; backup main_before_sim_seg.tex in the scratchpad.
   "TCP Pose Estimation" is written (owner: "then describe there"): tip p estimated in the same smoother, prior from
