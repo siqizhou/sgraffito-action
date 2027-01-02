@@ -274,3 +274,7 @@ From clean-up round 2 (proposals, not done)
 
 [ ] With the GPU back: run the tracking without the eight shifted starting poses; remove them if nothing changes
     (they won 2, 4 and 0 frames in trials 1, 2 and 3; findings 2027-01-02)
+
+[ ] Try a CAD model of the tracked top part (the star) instead of the mesh reconstructed from the recording (owner's
+    suggestion, 2027-01-02): complete geometry, and one tool body frame for all recordings. Needs the CAD file from
+    the owner and the GPU; compare with motion capture on trial 3
