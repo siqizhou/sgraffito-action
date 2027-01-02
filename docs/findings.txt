@@ -1206,4 +1206,4 @@ what it means. Open tasks are in todo.txt.
           interval is not yet an action before merging. Note box: "8 mm or less" should be "smaller than about 8 mm".
           Appendix, action_index in the table of trajectory_smoothed: contradicts the code ("first to the last frame in which
           the TCP carves its mark"); carving separated from the detected interval is not included.
-  Open:   the corrections are proposed to the owner, not yet in main.tex.
+  Done:   all corrected in main.tex (Section 1.4, the appendix table, the blue note) on the owner's word.

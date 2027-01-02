@@ -8,8 +8,8 @@ GOAL RIGHT NOW
   smoother, no fusion), working without the ArUco cube, checked against motion capture on trial3.
 
 RUNNING
-  Nothing. Agent 23 finished its check of Section 1.4 (findings, last entry): its corrections are proposed to the owner, NOT
-  yet in main.tex. Blue note on the thresholds added after Section 1.4 (owner asked; main_before_threshold_note.tex).
+  Nothing. Agent 23 finished its check of Section 1.4 (findings, last entry): all its corrections are in main.tex
+  (owner: yes; backup main_before_segmentation_corrections.tex). Blue note on the thresholds added after Section 1.4 (owner asked; main_before_threshold_note.tex).
   Agent 22 finished the figure action_segmentation.png (findings); it is Figure 5 of main.tex, in Section 1.4 (owner asked), at
   0.88 of the line width so that the end of the section fits below it. The section also has three details more (owner asked).
   Backups main_before_segmentation_text.tex, main_before_segmentation_figure2.tex in the scratchpad.
