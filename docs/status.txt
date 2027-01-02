@@ -8,10 +8,14 @@ GOAL RIGHT NOW
   smoother, no fusion), working without the ArUco cube, checked against motion capture on trial3.
 
 RUNNING
-  Agent 21 (critic, started 2027-01-02): reviews the three FoundationPose sentences under "Tool Body Pose
-  Estimation" in main.tex for rigor (against modules/pose/foundation_pose.py, tool_model.py, run_pose_pipeline.py)
-  and for the owner's writing style (from their published papers). It edits nothing and only reports; on its
-  report, check its claims in the code, then revise the three sentences. Lost if it dies: nothing, restart it.
+  Nothing. Agent 21 (critic of the three FoundationPose sentences in main.tex) reported 2027-01-02: the input list
+  misses the initial pose guesses (previous estimate, constant-velocity prediction, ArUco pose when there is a
+  marker cube; foundation_pose.py:11-20, run_pose_pipeline.py:178), "in each recorded frame" overclaims (NaN
+  where the tool is lost), the mesh is coloured, the mask is also used to test the track; "no covariance" is
+  exact. Style: owner writes one fact per sentence, "X takes in ... The output is ...", short "(e.g., ...)".
+  Its replacement text is proposed to the owner in chat, NOT yet in main.tex: the owner said instructions of
+  theirs went missing from main.tex (none found missing in any saved version; probably unsaved in the editor),
+  so main.tex is not to be touched until they say so.
   main.tex now: three strict sentences on FoundationPose (inputs, output, no covariance from FoundationPose);
   the TCP paragraph is commented out until the owner asks for the smoothing step (the tip is estimated in that
   same step). Backup: /tmp/claude-1000/s/590811535916/scratchpad/main_before_fp_strict.tex (can be wiped).
