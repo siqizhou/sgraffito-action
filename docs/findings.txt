@@ -943,3 +943,12 @@ what it means. Open tasks are in todo.txt.
   Numbers: median 1 sigma, recorded / dropped frames: position 0.78 / 1.48 mm and rotation 0.24 / 0.50 deg
           (trial1); 0.85 / 1.61 mm and 0.27 / 0.53 deg (trial2).
   Caveat: the smoother is overconfident (evaluation's 2-sigma check), so these are relative, not error bars yet.
+
+2027-01-02  `observed` removed: it follows from frame_index
+  Decided (owner): "also observed is inferrbale from frame_index?" (keep things minimal).
+  Done:   trajectory_smoothed.npz, each action of actions.npz and trajectory_motion_capture.npz no longer store
+          `observed`; a frame was recorded exactly when frame_index >= 0 (-1 = dropped). Each action now carries
+          frame_index. evaluate.py and sim/replay.py read frame_index >= 0.
+  Checked: trials 1-2 rerun: all kept fields identical, (frame_index >= 0) equals the former observed,
+          evaluate.py prints the same numbers; trial3's motion capture file rewritten from its caches, kept fields
+          identical. The full trial1 heightfield replay before this change ran on the 6 x 6 covariance file.

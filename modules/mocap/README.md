@@ -64,8 +64,7 @@ is saved in two forms:
 | --- | --- | --- |
 | `time_s` | (M,) | camera time, seconds since the first recorded frame |
 | `frame_number` | (M,) | the camera's frame counter |
-| `observed` | (M,) bool | False for a frame the recorder dropped (there is no image, but there is a pose) |
-| `frame_index` | (M,) | row in the per-recorded-frame files, -1 for a dropped frame |
+| `frame_index` | (M,) | row in the per-recorded-frame files, -1 for a frame the recorder dropped (there is no image, but there is a pose) |
 | `T_canvas_tool` | (M, 4, 4) | pose of the tool in the canvas frame. "Tool" frame here = the motion capture body frame (below), not the frame of the marker cube or of FoundationPose's mesh: compare tips, or poses up to one fixed transform |
 | `T_canvas_tip` | (M, 4, 4) | the tip frame in the canvas frame: origin at the tip, z along the line from the body origin to the tip (`../pose/trajectory.py`). The tip position is `T_canvas_tip[:, :3, 3]` |
 | `valid` | (M,) bool | the motion capture has a pose here: at least 4 markers tracked, and no more than 0.1 s between the mocap samples on either side. The pose fields are NaN where False |

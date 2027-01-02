@@ -78,13 +78,13 @@ def replay(recording_path: str, clay: str = "physics", out: str | None = None, s
     out = Path(out or folder / f"replay_{clay}.mp4")
     recording, cache = RgbdRecording(recording_path), StageCache(recording_path)
     canvas, actions = cache.load("2_canvas"), np.load(folder / "actions.npz")
-    # One row per frame the camera took, also the ones the recorder dropped (`observed` False, `frame_index` -1).
+    # One row per frame the camera took, also the ones the recorder dropped (`frame_index` -1).
     track = np.load(folder / "trajectory_smoothed.npz")
     rows = range(*np.searchsorted(track["time_s"], seconds or (0, np.inf)))
     measured = measure(recording, canvas, track, actions)
     plate, cut_depth_m, length_m = measured["plate"], measured["cut_depth_m"], float(np.linalg.norm(track["tip_in_tool_m"]))
     path = carving_path(track, cut_depth_m)[rows.start:rows.stop]
-    dropped = ~track["observed"][rows.start:rows.stop]
+    dropped = track["frame_index"][rows.start:rows.stop] < 0
     print(f"plate {plate.width_m * 1e3:.1f} mm wide, turned {np.degrees(plate.angle_rad):.0f} deg; cut {cut_depth_m * 1e3:.1f} mm deep; "
           f"carving in {np.isfinite(path[:, 0, 0]).sum()} of {len(path)} frames ({np.isfinite(path[dropped, 0, 0]).sum()} of them in frames the recorder dropped)")
 
@@ -117,7 +117,7 @@ def replay(recording_path: str, clay: str = "physics", out: str | None = None, s
                 scene.show(height, changed)
             color = TOOL if sure[i] else UNSURE
             tip_color = CARVING if carving[i] else color
-            if track["observed"][i]:
+            if track["frame_index"][i] >= 0:
                 real = recording.frame(shown[i]).rgb.copy()
                 draw_tool(real, recording.K, T_cam_tip[i], length_m, color, tip_color)
             elif real is None:                 # the part asked for starts in a gap

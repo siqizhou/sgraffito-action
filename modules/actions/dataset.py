@@ -12,10 +12,11 @@ clay surface, x right, y up, z out of the clay. Images and maps are indexed
 A sample holds:
 
     what the canvas looked like     canvas_before_rgb, canvas_after_rgb, mark (this action's pixels)
-    what the tool did, per frame    time_s, frame_number, observed, T_canvas_tool, T_canvas_tip,
+    what the tool did, per frame    time_s, frame_number, frame_index, T_canvas_tool, T_canvas_tip,
                                     contact_probability, tip_pose_cov
-                                    (the smoothed trajectory, one row per frame the camera took; `observed` is
-                                    False where the recorder dropped the frame and the pose is filled in)
+                                    (the smoothed trajectory, one row per frame the camera took; frame_index is
+                                    the frame's row among the recorded frames, and -1 where the recorder
+                                    dropped the frame and the pose is filled in)
                                     (T_canvas_tip: the tip's pose, its position is T_canvas_tip[:, :3, 3];
                                     tip_pose_cov: (frames, 6, 6) uncertainty of that pose, for a small motion
                                     written in the tip frame: rotation about x, y, z (rad), then shift (m))
@@ -34,7 +35,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-PER_FRAME = ("time_s", "frame_number", "observed", "T_canvas_tool", "T_canvas_tip", "contact_probability",
+PER_FRAME = ("time_s", "frame_number", "frame_index", "T_canvas_tool", "T_canvas_tip", "contact_probability",
              "tip_pose_cov")                                                           # of the smoothed trajectory
 PER_ACTION = ("index", "start_frame", "end_frame", "start_s", "end_s", "centre_mm", "extent_mm", "cut_depth_mm",
               "groove_height_mm", "surface_height_mm")

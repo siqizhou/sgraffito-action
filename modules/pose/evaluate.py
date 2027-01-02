@@ -71,7 +71,7 @@ def load(recording_path: str) -> dict:
     smoothed = np.load(pose / "trajectory_smoothed.npz")
     names = ["foundation_pose"]                       # the one estimator the smoothed trajectory is built from
     tracks = {name: np.load(pose / f"trajectory_{name}.npz") for name in names}
-    times, action_id, recorded = smoothed["time_s"], smoothed["action"], smoothed["observed"]
+    times, action_id, recorded = smoothed["time_s"], smoothed["action"], smoothed["frame_index"] >= 0
     actions, canvas, carved = cache.load("6_actions")[0], cache.load("2_canvas"), cache.load("6_carving_times")
     marks = mark_points(actions, canvas)
     grooves, groove_sigma = mark_lines(marks)

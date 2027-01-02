@@ -109,7 +109,7 @@ def run(recording_path: str, c3d_path: str, body_name: str, sphere_diameter_m: f
     np.savez(
         path,
         # One row per camera frame, as in trajectory_smoothed.npz ("tool" = the mocap body frame here).
-        time_s=times, frame_number=numbers, observed=recorded,
+        time_s=times, frame_number=numbers,
         frame_index=on_timeline(np.arange(len(recording), dtype=float), recorded, -1).astype(int),
         T_canvas_tool=T_canvas_body, T_canvas_tip=T_canvas_tip, valid=valid, markers_used=used,
         # Once for the recording. Nothing is saved twice: the tip position is T_canvas_tip[:, :3, 3].
