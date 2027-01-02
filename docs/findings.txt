@@ -853,3 +853,13 @@ what it means. Open tasks are in todo.txt.
           1e-14); rows outside the synthetic file's 20 s are NaN; other arrays of actions.npz unchanged.
   Open:   as before: clock alignment untested on a real sensor; wiring in run_pose_pipeline.py / rgbd.py /
           trajectory.at_frames still uncommitted where mixed with agent 17's edits.
+
+2027-01-02  Force/torque on the camera frames: interpolated, no NaN inside the sensor's recording
+  Decided (owner): "where can there by NaN? i want reinterpolated values at those timestamps".
+  Done:   trajectory.at_frames is now one rule: the mean, over one frame interval centred on the camera frame, of
+          the sensor signal taken as straight lines between its measurements (exact integral). Fast sensor: an
+          average of its samples; slow sensor or a gap: interpolation. NaN only where the interval reaches before
+          the sensor's first or after its last measurement (nothing is extrapolated).
+  Checked: linear test signals with a 0.3 s gap and with a 10-per-second sensor are reproduced to 1e-13; white
+          noise at 1000 per second comes out with 0.17 of its spread at 30 frames per second; trial1 runs with
+          and without the synthetic file (NaN rows only after the synthetic file ends at 18 s).

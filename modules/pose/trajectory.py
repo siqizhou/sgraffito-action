@@ -136,14 +136,23 @@ def build_trajectory(T_canvas_tool: np.ndarray, tip_in_tool: np.ndarray, time_s:
 
 def at_frames(sample_s: np.ndarray, values: np.ndarray, frame_s: np.ndarray) -> np.ndarray:
     """A signal sampled at its own times (`sample_s` (K,) increasing, `values` (K, ...)), brought to the camera
-    frames: per frame time in `frame_s` (M,), the mean of the samples taken within half a frame interval of it.
-    NaN for a frame with no sample that close (the signal had not started, had ended, or is slower than the
-    camera). Averaging, not picking the nearest sample, keeps a fast sensor's noise from aliasing."""
+    frames: per frame time in `frame_s` (M,), the mean of the signal over one frame interval centred on it,
+    the signal taken as straight lines between its samples. For a sensor much faster than the camera this
+    averages its samples (picking single ones would alias the noise); for a slower one, or across a gap, it
+    interpolates. NaN only where the interval reaches before the first or after the last sample."""
     half = np.median(np.diff(frame_s)) / 2
-    first, last = np.searchsorted(sample_s, frame_s - half), np.searchsorted(sample_s, frame_s + half)
-    total = np.concatenate([np.zeros_like(values[:1]), np.cumsum(values, axis=0)])
-    count = (last - first).reshape(-1, *[1] * (values.ndim - 1))
-    return np.where(count > 0, (total[last] - total[first]) / np.maximum(count, 1), np.nan)
+    flat = values.reshape(len(values), -1).astype(float)
+    steps = np.diff(sample_s)[:, None] * (flat[1:] + flat[:-1]) / 2
+    area = np.concatenate([np.zeros_like(flat[:1]), np.cumsum(steps, axis=0)])       # integral up to each sample
+
+    def integral(time_s: np.ndarray) -> np.ndarray:
+        """The integral of the signal from its first sample up to each of `time_s` (NaN outside the samples)."""
+        before = np.clip(np.searchsorted(sample_s, time_s, side="right") - 1, 0, len(sample_s) - 1)
+        here = np.stack([np.interp(time_s, sample_s, column, left=np.nan, right=np.nan) for column in flat.T], 1)
+        return area[before] + (time_s - sample_s[before])[:, None] * (flat[before] + here) / 2
+
+    mean = (integral(frame_s + half) - integral(frame_s - half)) / (2 * half)
+    return mean.reshape(len(frame_s), *values.shape[1:])
 
 
 def smoothed_arrays(smoothed, time_s: np.ndarray, frame_number: np.ndarray, recorded: np.ndarray,
