@@ -56,7 +56,7 @@ Next to the recording:
 <recording>.html                  the one page: recording overview + pose results
 pose/trajectory_<estimator>.npz   tip position and orientation (`T_canvas_tip`, `tip_quat_xyzw`) and
                                   tool pose in the canvas frame, per frame,
-                                  with `action_index` = `index` of the action being drawn (0 = none) and
+                                  with `action_index` = number of the action being drawn, as in actions.npz (0 = none) and
                                   `mark_distance_mm` = how far the tip is from that action's marks
 pose/trajectory_smoothed.npz      the one to use: one estimator, smooth motion and the canvas combined
                                   (pose/smoother.py). One row per frame the camera took, also the ones

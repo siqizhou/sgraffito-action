@@ -51,7 +51,7 @@ def mark_core_width_m(first_rgb, last_rgb, K, T_cam_canvas, actions) -> float:
     change = np.abs(last_rgb.astype(np.float32) - first_rgb).mean(-1)
     across = np.arange(-ACROSS_M, ACROSS_M + STEP_M / 2, STEP_M)
     half, widths = len(across) // 4, []
-    for index in actions["index"]:
+    for index in actions["action_index"]:
         rows, cols = np.nonzero(actions["action_map"] == index)
         points = np.stack([cols, rows], 1) * actions["map_mm_per_px"] / 1e3
         centre = points.mean(0)

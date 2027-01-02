@@ -997,6 +997,9 @@ what it means. Open tasks are in todo.txt.
   Done:   trajectory_smoothed.npz and the per-estimator trajectory files store `action_index` in place of `action`;
           evaluate.py reads the new name; README and Table 2 of main.tex updated.
   Checked: trials 1-2 rerun: all fields identical under the new name; evaluate.py on trial1 prints the same numbers.
+  Later the same day (owner: "this is still called index?"): `index` in actions.npz and in what load_actions
+          returns is `action_index` too; the keys action_<NN>/<field> are unchanged. sim/tool_path.py reads the new
+          name. Trials 1-2 rerun: all fields identical under the new name.
 
 2027-01-02  One force/torque sensor: no sensor index in the files
   Decided (owner): "we only have one bota sensor so we dont need to index".

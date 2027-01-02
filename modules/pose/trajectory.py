@@ -158,7 +158,7 @@ def at_frames(sample_s: np.ndarray, values: np.ndarray, frame_s: np.ndarray) -> 
 def smoothed_arrays(smoothed, time_s: np.ndarray, frame_number: np.ndarray, recorded: np.ndarray,
                     action: np.ndarray) -> tuple[dict, dict]:
     """The fields of trajectory_smoothed.npz from the smoother's result (`smoother.Smoothed`), which has
-    one row per camera frame (M of them, see `camera_timeline`). `action_index` (M,): the `index` (actions.npz) of the action being drawn, 0 = none.
+    one row per camera frame (M of them, see `camera_timeline`). `action_index` (M,): the number of the action (as in actions.npz) being drawn, 0 = none.
     Only what cannot be worked out from the other fields is kept (the tip position is T_canvas_tip[:, :3, 3]).
     `frame_index` (M,): the frame's row among the recorded frames, -1 if the recorder dropped it.
     `tip_pose_cov`, `tool_pose_cov` (M, 6, 6): the uncertainty of T_canvas_tip and of T_canvas_tool, see `smoother_graph.tips` for its axes and units.
