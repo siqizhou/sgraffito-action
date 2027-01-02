@@ -1032,3 +1032,16 @@ what it means. Open tasks are in todo.txt.
           the actions from centre_mm. Table 1 row removed; its group heading is now "Timing, one row per frame".
   Checked: trials 1-2 rerun: all other fields identical, loader returns the same poses per action, agreement
           utility same values, a 2 s heightfield replay runs. trial3's file: key deleted in place.
+
+2027-01-02  Mark fields renamed to footprint and depth; the two heights removed
+  Decided (owner): names were hard to understand; wanted "depth (z of canvas) relative to material around,
+          footprint (xy of canvas), all in canvas frame"; bounding box may stay; removing the two heights "is fine".
+  Done:   actions.npz / load_actions: centre_mm -> footprint_centre_mm, extent_mm -> footprint_box_mm,
+          cut_depth_mm -> depth_mm (cut_depth_noise_mm -> depth_noise_mm), loader's mark -> footprint;
+          groove_height_mm and surface_height_mm removed (heights above the board under the clay, not in the canvas
+          frame, intermediate values only). 13 fields per action. map_mm_per_px kept (it is the pixel size of the
+          canvas images too). Internal attribute names (Action.centre_mm, ...) unchanged.
+  Open:   depth_mm keeps its sign (negative = groove below the clay beside it); owner has not said whether a positive
+          depth is preferred. The values are still within the depth camera's noise (1.0 mm trial1, ~2.6 mm trials 2-3).
+  Checked: trials 1-2 rerun: all kept fields identical under the new names; agreement utility and a 2 s replay run.
+          trial3's file: keys renamed / deleted in place.

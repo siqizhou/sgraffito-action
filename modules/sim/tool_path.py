@@ -51,7 +51,7 @@ def mark_core_width_m(first_rgb, last_rgb, K, T_cam_canvas, actions) -> float:
     change = np.abs(last_rgb.astype(np.float32) - first_rgb).mean(-1)
     across = np.arange(-ACROSS_M, ACROSS_M + STEP_M / 2, STEP_M)
     half, widths = len(across) // 4, []
-    for index in range(1, len(actions["centre_mm"]) + 1):
+    for index in range(1, len(actions["depth_mm"]) + 1):
         rows, cols = np.nonzero(actions["action_map"] == index)
         points = np.stack([cols, rows], 1) * actions["map_mm_per_px"] / 1e3
         centre = points.mean(0)
@@ -87,5 +87,5 @@ def measure(recording, canvas, track, actions) -> dict:
     mark = actions["action_map"] > 0
     clean, finished = actions["canvas_clean_rgb"].astype(float), actions["canvas_finished_rgb"].astype(float)
     finished -= np.median((finished - clean)[~mark], 0)               # match the exposure of the two pictures
-    return dict(plate=plate, cut_depth_m=float(np.median(-actions["cut_depth_mm"])) / 1e3,
+    return dict(plate=plate, cut_depth_m=float(np.median(-actions["depth_mm"])) / 1e3,
                 groove_tint=np.median(finished[mark] / clean[mark], 0))

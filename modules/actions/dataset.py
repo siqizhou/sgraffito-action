@@ -11,7 +11,8 @@ clay surface, x right, y up, z out of the clay. Images and maps are indexed
 
 A sample holds:
 
-    what the canvas looked like     canvas_before_rgb, canvas_after_rgb, mark (this action's pixels)
+    what the canvas looked like     canvas_before_rgb, canvas_after_rgb, footprint (true on the pixels this
+                                    action carved)
     what the tool did, per frame    time_s, frame_number, frame_index, T_canvas_tip, contact_probability,
                                     tip_pose_cov
                                     (the smoothed trajectory, one row per frame the camera took; frame_index is
@@ -24,8 +25,9 @@ A sample holds:
                                     row per frame like the poses (same time_s), each the mean of the sensor's
                                     signal over that frame's interval (interpolated across gaps); in the
                                     sensor's own frame; NaN only before the sensor started or after it stopped
-    summary                         centre_mm, extent_mm, cut_depth_mm, groove_height_mm,
-                                    surface_height_mm
+    summary                         footprint_centre_mm (x, y), footprint_box_mm (x min, x max, y min, y max),
+                                    depth_mm (z of the groove relative to the clay beside it: negative = below;
+                                    from the depth camera, within its noise so far)
 """
 
 from __future__ import annotations
@@ -37,8 +39,7 @@ import numpy as np
 
 PER_FRAME = ("time_s", "frame_number", "frame_index", "T_canvas_tip", "contact_probability", "tip_pose_cov")                                                           # of the smoothed trajectory
 FORCE_TORQUE = ("force_N", "torque_Nm")                       # of the force/torque sensor, if one was recorded
-PER_ACTION = ("centre_mm", "extent_mm", "cut_depth_mm",
-              "groove_height_mm", "surface_height_mm")
+PER_ACTION = ("footprint_centre_mm", "footprint_box_mm", "depth_mm")
 
 
 def canvas_state(clean_rgb: np.ndarray, finished_rgb: np.ndarray, action_map: np.ndarray,
@@ -59,7 +60,7 @@ def load_actions(pose_dir: str) -> list[dict]:
     action i + 1 (the keys "action_<i + 1>/..." of the file, and the value i + 1 of `action_map`)."""
     actions = np.load(Path(pose_dir) / "actions.npz")
     samples = []
-    for i in range(len(actions["centre_mm"])):
+    for i in range(len(actions["depth_mm"])):
         index = i + 1
         sample = {name: actions[name][i] for name in PER_ACTION}
         sample.update({name: actions[f"action_{index:02d}/{name}"] for name in PER_FRAME})
@@ -67,7 +68,7 @@ def load_actions(pose_dir: str) -> list[dict]:
                        if f"action_{index:02d}/{name}" in actions.files})
         before, after = (canvas_state(actions["canvas_clean_rgb"], actions["canvas_finished_rgb"],
                                       actions["action_map"], done) for done in (index - 1, index))
-        sample.update(canvas_before_rgb=before, canvas_after_rgb=after, mark=actions["action_map"] == index,
+        sample.update(canvas_before_rgb=before, canvas_after_rgb=after, footprint=actions["action_map"] == index,
                       map_mm_per_px=actions["map_mm_per_px"])
         samples.append(sample)
     return samples

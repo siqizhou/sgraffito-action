@@ -357,9 +357,8 @@ def stage_actions_file(recording, canvas, trajectories, smoothed, wrenches, acti
         **{f"action_{index:02d}/{field}": smoothed[field][part]
            for index, part in rows.items() for field in PER_FRAME},
         **during,
-        centre_mm=[s.centre_mm for s in found], extent_mm=[s.extent_mm for s in found],
-        cut_depth_mm=depth.cut_mm, cut_depth_noise_mm=depth.cut_noise_mm,
-        groove_height_mm=depth.floor_mm, surface_height_mm=depth.surface_mm,
+        footprint_centre_mm=[s.centre_mm for s in found], footprint_box_mm=[s.extent_mm for s in found],
+        depth_mm=depth.cut_mm, depth_noise_mm=depth.cut_noise_mm,
         # Maps are stored bottom row first, so index [y, x] counts from the canvas origin.
         height_clean_mm=np.flipud(depth.height_clean_mm), height_finished_mm=np.flipud(depth.height_finished_mm),
         action_map=np.flipud(actions.action_map),
