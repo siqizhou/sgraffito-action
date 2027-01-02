@@ -18,6 +18,12 @@
 
 % Document-specific packages and macros go here.
 
+% Extra space above every float (figure or table), wherever it is placed.
+\newlength{\spacebeforefloat}
+\setlength{\spacebeforefloat}{1.5\baselineskip}
+\AddToHook{env/figure/begin}{\vspace*{\spacebeforefloat}}
+\AddToHook{env/table/begin}{\vspace*{\spacebeforefloat}}
+
 
 \begin{document}
 \sloppy
@@ -57,15 +63,12 @@ The pipeline (\texttt{modules/pose/run\_pose\_pipeline.py}) saves its results fo
     \item $F_\text{cam}$, the expected number of \emph{camera frames}, determined based on the camera internal counter index (in the metadata); theoretically, the number should be consistent with the frame rate and the duration of the recording\footnote{Note that the recorder may drop frames; the actual number of recorded frames may be smaller than the expected number of camera frames. For instance, in trial~1, the expected number of camera frames is 2445, but the actual recorded number is 1790.}.
 \end{itemize}
 
-\noindent\textbf{Main files for learning.} There are two main files for learning:
-\begin{itemize}
-    \item \texttt{actions.npz} is the list of the $A$ actions (when each starts and ends, and where its mark is on the canvas), together with maps of the whole canvas before and after carving.
-    \item \texttt{trajectory\_smoothed.npz} is the pose of the TCP in each of the $F_\text{cam}$ camera frames (i.e., with the dropped frames filled in), obtained by smoothing FoundationPose~\citep{wen2024foundationpose} estimates with a smooth-motion model and the marks on the canvas.
-\end{itemize}
+\noindent\textbf{Main file for learning.} The main file for learning is \texttt{actions.npz}, which is the list of the $A$ actions (when each starts and ends, and where its mark is on the canvas), together with maps of the whole canvas before and after carving.
 
-\noindent\textbf{Additional files for analysis.} Additional files for analysis are saved depending on the recorded data; FoundationPose~\citep{wen2024foundationpose} is used by default and its raw estimate is thus always available:
+\noindent\textbf{Additional files for analysis.} Additional files for analysis are saved depending on the recorded data; FoundationPose~\citep{wen2024foundationpose} is used by default and its raw and smoothened estimates are thus always available:
 \begin{itemize}
     \item \texttt{trajectory\_foundation\_pose.npz} is the pose of the TCP in each of the $F$ recorded frames, estimated by FoundationPose~\citep{wen2024foundationpose}.
+    \item \texttt{trajectory\_smoothed.npz} is the pose of the TCP in each of the $F_\text{cam}$ camera frames (i.e., with the dropped frames filled in), obtained by smoothing FoundationPose~\citep{wen2024foundationpose} estimates with a smooth-motion model and the marks on the canvas.
     \item \texttt{trajectory\_markers.npz} is the pose of the TCP in each of the $F$ recorded frames, estimated from the markers on the tool (if the marker box is available).
     \item \texttt{trajectory\_motion\_capture.npz} is the pose of the TCP in each of the $F_\text{cam}$ frames, estimated from the motion capture system (if motion capture system is available).
 \end{itemize}
@@ -73,21 +76,33 @@ The pipeline (\texttt{modules/pose/run\_pose\_pipeline.py}) saves its results fo
 
 \subsection{Utilities to Load the Data}
 \label{app:loading}
-% TODO (after the files part is approved): rewrite
-The files hold whole recordings; an atomic action is put together when the data are loaded. \texttt{load\_actions} in \texttt{modules/actions/dataset.py} takes the path of the \texttt{pose/} subdirectory and returns one dictionary per action as a list in drawing order (18 for trial~1). For each action, it takes the per-action fields from \texttt{actions.npz}, cuts the rows \texttt{start\_frame} to \texttt{end\_frame} (both included) out of the file of one pose estimator, and builds the images of the canvas before and after the action from the maps. \texttt{estimator} is \texttt{"markers"} or \texttt{"foundation\_pose"} (the default); the smoothed files cannot be loaded this way yet:
+Everything needed for learning is in \texttt{actions.npz}. The utility function \texttt{load\_actions} in \texttt{modules/actions/dataset.py} takes the path of the \texttt{pose/} subdirectory for the chosen dataset and returns a list with one dictionary per action, in drawing order (18 for trial~1). Each dictionary holds the per-action values of that action, its part of the smoothed trajectory, and images of the canvas before and after the action:
 \begin{verbatim}
   from actions.dataset import load_actions
-  samples = load_actions("data/trial1/pose", estimator="foundation_pose")
-  samples[0]["tip_m"]       # (126, 3): tip path of the first action
+  actions = load_actions("data/trial1/pose")
+  actions[0]["T_canvas_tip"]       # (126, 4, 4): TCP poses
+  actions[0]["canvas_before_rgb"]  # (399, 399, 3): the canvas before
+                                   # the first action
 \end{verbatim}
+The file can also be read without the loader. It is a dictionary of arrays; since the actions differ in length, the poses of each action are stored under their own names, \texttt{action\_<index>/<field>}:
+\begin{verbatim}
+  import numpy as np
+  data = np.load("data/trial1/pose/actions.npz")
+  data["start_s"]                  # (18,): when each action starts
+  data["action_01/T_canvas_tip"]   # (126, 4, 4): TCP poses
+\end{verbatim}
+Both examples are run from the root of the repository, with \texttt{modules/} on the Python path (e.g., \texttt{PYTHONPATH=modules}).
+The available fields are described in further detail in the following subsection.
 
 \subsection{Fields}
 \label{app:fields}
-% TODO (after the files part is approved): rewrite
-\autoref{tab:atomic_action} lists the fields of an atomic action.
+\autoref{tab:atomic_action} lists the fields of one action, as returned by \texttt{load\_actions}. In \texttt{actions.npz} itself, the per-action values have the same names with one entry per action (shape $A$), the per-frame fields are under \texttt{action\_<index>/<field>}, and the canvas images are built by the loader from the maps of the whole canvas.
 
-Positions and poses are in the \emph{canvas frame}: origin at the bottom-left board marker, on the clay surface; $x$ to the right and $y$ up along the canvas; $z$ out of the clay. The unit is the end of the field name: \texttt{\_m} metres, \texttt{\_mm} millimetres, \texttt{\_s} seconds since the start of the recording, \texttt{\_deg} degrees. $N$ is the number of recorded camera frames in the action (30 frames a second; 10 to 126 frames in trial~1). $H \times W$ is the size of a \emph{front view}, an image of the canvas as seen from straight in front ($399 \times 399$ pixels, about 1~mm per pixel), indexed \texttt{[y, x]} from the canvas origin.
-\begin{table}
+\noindent\textbf{Conventions.} Positions and poses are in the canvas frame $\mathcal{F}_\text{0}$, with origin at the centre of the bottom-left board marker, on the clay surface, $+x$ to the right, $+y$ up along the canvas, and $+z$ out of the clay. The unit is indicated the end of the field name: \texttt{\_m} metres, \texttt{\_mm} millimetres, \texttt{\_s} seconds since the start of the recording. $N$ is the number of camera frames in the action, including dropped frames. $H \times W$ is the size of a \emph{front view}, an image of the canvas as seen from straight in front ($399 \times 399$ pixels, about 1~mm per pixel), indexed \texttt{[y, x]} from the canvas origin.
+
+\noindent\textbf{Remarks.} \texttt{trajectory\_smoothed.npz} has the per-frame fields of \autoref{tab:atomic_action} for the whole recording (one row per camera frame, so also the motion between the actions), and in addition \texttt{action} (number of the action being drawn, 0 = none) and \texttt{frame\_index} (the row of the frame in the additional trajectory files, $-1$ for a dropped frame). In \texttt{actions.npz}, \texttt{start\_row} and \texttt{end\_row} are the first and the last row of each action in that file. No force/torque measurement is stored.
+
+\begin{table}[!ht]
 \centering
 \caption{The fields of an atomic action.}
 \label{tab:atomic_action}
@@ -98,10 +113,11 @@ Positions and poses are in the \emph{canvas frame}: origin at the bottom-left bo
 \hline
 \multicolumn{3}{l}{\emph{Identity and timing}} \\
 \texttt{index} & scalar & Number of the action in drawing order, from 1. \\
-\texttt{start\_frame}, \texttt{end\_frame} & scalar & First and last recorded frame of the action (inclusive), counted from 0. \\
-\texttt{start\_s}, \texttt{end\_s} & scalar & Times of these two frames. \\
+\texttt{start\_s}, \texttt{end\_s} & scalar & Times of the first and the last frame of the action. \\
+\texttt{start\_frame}, \texttt{end\_frame} & scalar & These two frames counted in recorded frames (inclusive, from 0); they index the additional trajectory files. \\
 \texttt{time\_s} & $N$ & Time of each frame. \\
-\texttt{frame\_number} & $N$ & The camera's own frame counter; a jump = frames the recorder dropped. \\
+\texttt{frame\_number} & $N$ & The camera's own frame counter. \\
+\texttt{observed} & $N$ & False where the recorder dropped the frame: there is no image, and the pose is filled in by the smoother. \\
 \hline
 \multicolumn{3}{l}{\emph{The mark on the canvas}} \\
 \texttt{canvas\_before\_rgb}, \texttt{canvas\_after\_rgb} & $H \times W \times 3$ & Colour front view (8 bit), without the hand, of the canvas with the actions before this one, and with this one added; put together from the clean and the finished canvas. \\
@@ -109,34 +125,27 @@ Positions and poses are in the \emph{canvas frame}: origin at the bottom-left bo
 \texttt{map\_mm\_per\_px} & 2 & Millimetres per pixel of the front view, along $x$ and $y$. \\
 \texttt{centre\_mm} & 2 & Centre $(x, y)$ of the mark. \\
 \texttt{extent\_mm} & 4 & Box around the mark: $x$ min, $x$ max, $y$ min, $y$ max. \\
-\texttt{cut\_depth\_mm} & scalar & Depth of the groove below the clay next to it, from the depth images (in trial~1 within the sensor noise, about 1~mm). \\
+\texttt{cut\_depth\_mm} & scalar & Depth of the groove below the clay next to it, from the depth images; within the sensor noise in trials~1 and~2, and not reliable yet. \\
 \texttt{groove\_height\_mm}, \texttt{surface\_height\_mm} & scalar & Height of the groove and of the clay next to it above the board under the clay. \\
 \hline
-\multicolumn{3}{l}{\emph{The tool during the action, one row per frame}} \\
-\texttt{T\_canvas\_tool} & $N \times 4 \times 4$ & Pose of the tool (rotation and position in one matrix, metres). \\
-\texttt{T\_canvas\_tip} & $N \times 4 \times 4$ & Pose of the tip frame: origin at the tip, $z$ along the tool towards the tip. \\
-\texttt{tip\_quat\_xyzw} & $N \times 4$ & Its rotation as a unit quaternion $(x, y, z, w)$, no sign flips over time. \\
+\multicolumn{3}{l}{\emph{The tool during the action (smoothed trajectory), one row per frame}} \\
+\texttt{T\_canvas\_tip} & $N \times 4 \times 4$ & Pose of the TCP (rotation and position in one matrix, metres): origin at the tip, $z$ along the tool towards the tip. \\
 \texttt{tip\_m} & $N \times 3$ & Position of the tip. \\
-\texttt{tip\_smooth\_m} & $N \times 3$ & The same, median over 5 frames. \\
-\texttt{tilt\_deg} & $N$ & Angle between the tool and the canvas normal; 0 = straight into the clay. \\
-\texttt{heading\_deg} & $N$ & Direction the tool points along the canvas; 0 = $+x$, 90 = $+y$. \\
-\texttt{contact} & $N$ & True where \texttt{tip\_smooth\_m} is less than 1.5~mm above the clay surface. \\
+\texttt{tip\_quat\_xyzw} & $N \times 4$ & Rotation of the TCP as a unit quaternion $(x, y, z, w)$, no sign flips over time. \\
+\texttt{T\_canvas\_tool} & $N \times 4 \times 4$ & Pose of the tool body (the frame of the tracked 3D model). \\
+\texttt{tip\_in\_tool\_m} & 3 & Position of the tip in the frame of the tool body; the same for the whole recording. \\
+\texttt{contact\_probability} & $N$ & Probability (0 to 1) that the tip is carving in this frame. \\
 \hline
 \multicolumn{3}{l}{\emph{Quality}} \\
-\texttt{valid} & $N$ & False where the tool was not found; the tool fields are NaN there. \\
+\texttt{tip\_cov} & $N \times 3 \times 3$ & Covariance of the tip position (m$^2$), from the smoother. \\
+\texttt{tip\_sigma\_m} & $N$ & Its largest standard deviation; larger in dropped frames. \\
 \texttt{mark\_distance\_mm} & $N$ & Distance along the canvas from the tip to this action's mark. \\
-\texttt{tip\_distance\_mm}, \texttt{tip\_distance\_max\_mm} & scalar & Median and largest distance over the action between the tips of the two pose estimators (markers on the tool; FoundationPose, a tracker that uses a 3D model of the tool). \\
+\texttt{tip\_distance\_mm}, \texttt{tip\_distance\_max\_mm} & scalar & Median and largest distance over the action between the unsmoothed tips of FoundationPose and of the markers on the tool; NaN if the tool has no markers. \\
 \texttt{estimators\_disagree} & scalar & True if the median is above 10~mm, the largest above 50~mm, or both have a pose in less than half of the frames. \\
-\texttt{estimator} & text & The pose estimator the tool fields come from. \\
 \hline
 \end{tabular}
 \end{table}
 
-
-
-
-
-\texttt{trajectory\_smoothed.npz} combines both estimators with smooth motion and the marks on the canvas. It has \texttt{time\_s}, \texttt{frame\_number}, \texttt{T\_canvas\_tool}, \texttt{T\_canvas\_tip}, \texttt{tip\_quat\_xyzw}, \texttt{tip\_m} and \texttt{mark\_distance\_mm} as above, and in addition \texttt{tip\_cov} ($3 \times 3$ covariance of the tip position, m$^2$), \texttt{tip\_sigma\_m} (its largest standard deviation), \texttt{contact\_probability} (0 to 1, in place of \texttt{contact}) and \texttt{action} (number of the action being drawn, 0 = none). \texttt{load\_actions} does not read this file yet. No force/torque measurement is stored.\par
 
 \clearpage
 \section{Generative Model}
