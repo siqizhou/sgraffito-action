@@ -18,9 +18,9 @@ A sample holds:
                                     False where the recorder dropped the frame and the pose is filled in)
                                     (mark_distance_mm: tip to this action's marks along the canvas; small = aligned)
                                     (T_canvas_tip / tip_quat_xyzw: the tip's orientation, see pose/trajectory.py)
-    forces, if a sensor was recorded  sensor_<k>/time_s, sensor_<k>/force_N, sensor_<k>/torque_Nm: the measurements
-                                    of force/torque sensor k during the action, at the sensor's own rate and in
-                                    its own frame (see pose/run_pose_pipeline.py, stage_force_torque)
+    forces, if a sensor was recorded  sensor_<k>/force_N, sensor_<k>/torque_Nm: force and torque of sensor k, one
+                                    row per frame like the poses (same time_s), each the mean of the sensor's
+                                    measurements around that frame; in the sensor's own frame
     summary                         index, start_s, end_s, centre_mm, extent_mm, cut_depth_mm, groove_height_mm,
                                     surface_height_mm, tip_distance_mm, tip_distance_max_mm, estimators_disagree,
                                     tip_in_tool_m

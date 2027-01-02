@@ -134,6 +134,18 @@ def build_trajectory(T_canvas_tool: np.ndarray, tip_in_tool: np.ndarray, time_s:
                       tip, tip_smooth, tilt, heading, contact)
 
 
+def at_frames(sample_s: np.ndarray, values: np.ndarray, frame_s: np.ndarray) -> np.ndarray:
+    """A signal sampled at its own times (`sample_s` (K,) increasing, `values` (K, ...)), brought to the camera
+    frames: per frame time in `frame_s` (M,), the mean of the samples taken within half a frame interval of it.
+    NaN for a frame with no sample that close (the signal had not started, had ended, or is slower than the
+    camera). Averaging, not picking the nearest sample, keeps a fast sensor's noise from aliasing."""
+    half = np.median(np.diff(frame_s)) / 2
+    first, last = np.searchsorted(sample_s, frame_s - half), np.searchsorted(sample_s, frame_s + half)
+    total = np.concatenate([np.zeros_like(values[:1]), np.cumsum(values, axis=0)])
+    count = (last - first).reshape(-1, *[1] * (values.ndim - 1))
+    return np.where(count > 0, (total[last] - total[first]) / np.maximum(count, 1), np.nan)
+
+
 def smoothed_arrays(smoothed, time_s: np.ndarray, frame_number: np.ndarray, recorded: np.ndarray,
                     action: np.ndarray, mark_distance_mm: np.ndarray) -> tuple[dict, dict]:
     """The fields of trajectory_smoothed.npz from the smoother's result (`smoother.Smoothed`), which has

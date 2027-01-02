@@ -838,3 +838,18 @@ what it means. Open tasks are in todo.txt.
           - how the owner will record (same ROS 2 bag as the camera? a separate file? MCAP?) is not known.
           - NOT COMMITTED: the wiring in run_pose_pipeline.py and the one line in rgbd.py sit in files the trial 3
             agent is changing; they get committed together with its work. wrench.py, dataset.py, READMEs are in.
+
+2027-01-02  Force/torque: file renamed, and synchronised with the poses in actions.npz
+  Decided (owner): "force_torque.npz should similarly be called trajectory_force_torque.npz and also somehow the
+          data saved in actions should be syncronized to same timestemps".
+  Done:   pose/trajectory_force_torque.npz holds the measurements as recorded (sensor rate). In actions.npz,
+          action_<index>/sensor_<k>/force_N and torque_Nm have one row per pose row (same time_s): the mean of
+          the sensor's measurements within half a frame interval of that camera frame (trajectory.at_frames);
+          NaN where there is none. The per-action sensor time_s is gone.
+  Why the mean: a 1000-per-second sensor brought to 30 frames per second by picking single samples would alias
+          its noise; the mean over one frame interval is the matching low-pass. The half interval comes from the
+          camera timeline (median frame spacing), nothing is set by hand.
+  Checked: trial1 with the synthetic two-sensor file: all 2378 rows x 2 sensors equal a direct mean (difference
+          1e-14); rows outside the synthetic file's 20 s are NaN; other arrays of actions.npz unchanged.
+  Open:   as before: clock alignment untested on a real sensor; wiring in run_pose_pipeline.py / rgbd.py /
+          trajectory.at_frames still uncommitted where mixed with agent 17's edits.
