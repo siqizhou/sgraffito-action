@@ -1,0 +1,66 @@
+Results of the verification of docs/idea_development/main.tex, night of 2027-01-02 (plan: docs/verification_plan.txt)
+592 verdicts by seven checkers; two more agents tried to refute every finding; a random sample of 20 statements passed as correct had no error.
+Nothing was changed in main.tex or in the code. Line numbers: data/agent_results/verify_doc/main_frozen.tex (= main.tex of 2027-01-02, 11:40).
+Full reports: data/agent_results/verify_doc/{A,B,C,D,E,F/1,F/2,G,T}/report.txt. "checked" = also confirmed by the main session.
+
+1 ERRORS IN THE CODE AND DATA (the owner decides; each changes saved results, so decide these before correcting the text)
+ 1.1 Trial 3: the saved TCP is 11-16 mm too high along the lines (checked; figure data/agent_results/verify_doc/main_check/trial3_tip.png). The footprints
+     miss the lower ~22 mm of every line, and the smoother does not let the tip go past the end of a mark. Given whole lines (test in memory), the offset to
+     motion capture falls from 13.1 to -0.5 mm, and the smoother converges in 8 passes instead of stopping at the limit of 25. Trials 1 and 2 are not affected
+     (y changes by 0.1 and 0.7 mm). Proposed: give the smoother the whole connected mark of each line.
+ 1.2 All trials: the mark mask is shifted by 1 pixel (1 mm) right and down by the opening with a 2 x 2 kernel (actions/marks.py:161; checked). The tip moves
+     about 0.3 mm in x and 0.55 mm in y (trials 1, 2). Corrected: closer to the visible marks across the lines in all trials; trial 2 has 18 actions, not 20.
+     Proposed: dilate with anchor (0, 0). Do 1.1 and 1.2 together.
+ 1.3 Trial 3: fingers on a board marker are in the "finished" image (checked). They cause the false actions 16 and 17 and a wrong base of both height maps.
+     Place: last_clear_frames (actions/timing.py). The exact fix is open.
+ 1.4 Trial 3: no usable pose in two long gaps without FoundationPose (634 and 680 frames); the smoother diverges there. Proposed: leave long gaps empty.
+ 1.5 The cut depth of the simulation is not a measurement (sim/tool_path.py:90; checked): the depth camera reads the grooves about 1 mm higher than the clay,
+     and the sign is reversed. Proposed: a fixed depth of 1 mm.
+ 1.6 Trial 3: the cached masks and mesh are not the ones its saved poses were made with; a complete new run is needed to have one consistent result.
+ 1.7 Trial 3, action 14: the tool rests at the end of the line for about 25 of its 29 s.
+ 1.8 canvas_before_rgb can already show parts of the coming action (trial 2 actions 7, 13, 16; trial 3 actions 15, 17) (checked in the picture).
+
+2 THE TEXT, IMPORTANT (wrong, or misleading for a user of the data)
+ l.227 "... by less than 0.02 (at most 25 passes)."                                                                      trial 3 stops at the limit
+ l.229 prior: "... from its ArUco markers in trial 1 (reused for trial 2), and ..."
+ l.243 "its width is measured from the recording, its wide side is assumed perpendicular to the motion, and the cut depth is set to about 1 mm."
+ l.257 no change if 1.2 is fixed
+ l.114 add "Recorded frames without a FoundationPose estimate are filled in the same way but keep their index; over long gaps they are not usable."
+ l.279 "A, the number of actions detected in the recording"
+ l.288 "FoundationPose is always used; its estimates before and after smoothing are thus always available:"
+ l.291, 292 add "The tip position is fitted to the marks separately for this file, and action_index holds the intervals before the correction."
+ l.293 add "Its TCP axes differ from those of the other files."
+ l.365 "Two colour images (8 bit) of the canvas in front view, before and after this action. The loader composes them: it takes the image of the clean canvas,
+       matched in brightness to the finished one, and pastes in the pixels within 4 pixels of the footprints so far from the image of the finished canvas.
+       Parts of a mark outside the footprints are missing, and parts of later marks within the 4 pixels are already visible."
+ l.393 "the average of the first 20 frames and of the last 20 frames in which no hand was detected (in trial 3, fingers are visible ...)"
+ l.397 "Height of the clay above the plane through the three board markers, ... Not usable in trial 3."
+ l.401 "Intrinsic matrix of the depth camera, in pixels; the colour images are resampled to its pixel grid."
+
+3 THE TEXT, MINOR (short replacements)
+ l.114 "misses the colour image, the depth image, or both in some of them"; "estimates without an RGB-D image"     l.129 "covers only the side that faces the camera"
+ l.133 "The tracking is lost if the depth image shows a surface behind the tool, or if most of the mesh is outside the mask."
+ l.138 the figure shows the jitter and the missing frames, not the lost tool or the missing covariance      l.143 "the median total rotation between consecutive frames"
+ l.214 "minimize the sum of the squares of all errors, each error divided by its standard deviation"     l.219 "(diagonal, except for factor (i))"
+ l.221 say that Log is the logarithm map of SE(3); cite Anderson and Barfoot (IROS 2015) for the motion model
+ l.224 "front view" for "mark image"; "Its covariance is divided by the probability that the frame is carving this mark."; "Parts of the mark that are seen clean after
+       frame k are left out."     l.225 "the one whose tip position in the first solution best fits the piece and the clay surface"
+ l.227 "(from a hidden Markov model over the frames, with the poses of this first solution)"
+ l.229 "The TCP pose at camera frame k, in F_0, is ..."; "xy-plane of F_0" for "canvas plane" (also l.341)     l.232 add "The z-axis can also differ by a few degrees."
+ l.240 "Right: the clay simulation (material point method) with the same tool poses."     l.243 "moving least squares material point method"
+ l.254 (b) "Clearly visible mark pixels that have appeared so far"     l.262 "slower than about 15 mm/s"; "(the rate is measured over 0.2 s)"
+ l.280 "only 1790 have both a colour and a depth image"     l.283 refer to Tables A.1 and A.2     l.321 "_s seconds (time_s: since the first recorded frame)"; "projected onto
+       the clay surface"     l.341, 366, 394 "clearly visible mark pixels"     l.362, 419 "no RGB-D pair was recorded"     l.370 add "minus the same difference before the action"
+ l.373, 427 "z from the origin of the tool body towards the tip"     l.398 "on average about 17 mm above it"     l.429 "0 where there is no pose"
+ l.437 Generative Model is printed as an empty Appendix B
+ Bibliography: GTSAM 4.3.0 (Zenodo 10.5281/zenodo.22866773); SAM 3 appeared at ICLR 2026.
+
+4 NOT DISCUSSED IN THE DOCUMENT (drafts: data/agent_results/verify_doc/G/drafts.txt)
+ modules/pose/evaluate.py, the check on marks hidden from the smoother: median 0.67 / 0.51 mm (trials 1 / 2; not fully independent). Most worth adding.
+ Requirements for a recording: fixed camera, first 20 frames clear. Cached stages and --force. modules/mocap/ only if the benchmark enters the document.
+
+5 UNUSED CODE: no whole file in modules/ is unused; nothing was removed. Unused pieces inside files: table in G's report to the owner, listed in docs/todo.txt.
+
+6 CONFIRMED: every equation and factor of the smoother (100 random states each, all trials), the computation times (304 s against 306 s), all fields and shapes of the
+ data files, both code examples, Figures 3-6 apart from the captions above, and that all files, functions and options named in the text exist.
+ NOT CHECKED: playback in Adobe Acrobat; force/torque with a real sensor; that the high reading of the grooves is a camera artifact; that the material values are textbook values.

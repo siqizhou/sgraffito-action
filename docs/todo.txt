@@ -323,3 +323,7 @@ From clean-up round 2 (proposals, not done)
 [] (owner, 2027-01-02) Remove files in modules/ that nothing uses and that have no long-term use, after agent G has listed them (verify_doc/G/report.txt).
    Check each one myself first; remove with git rm in one separate commit, so that it can be undone; then run the pipeline once from the cache
    and compare the results.
+   Result: no whole file is unused, nothing removed. Pieces to decide on: Smoothed.weights/_weights, surface_tilt, surface_centre_m (smoother.py),
+   Canvas.surface_depth_m, config parameters that no call passes; ask first: --mesh tool with measure_handle, several estimators in the smoother.
+   figures/data_format_figure.tex is empty and not used; figures/clay_simulation.gif (8.5 MB) is not used by main.tex.
+[] Decide and fix the code errors 1.1-1.5 of docs/verification_results.txt, in a copy first, then compare all trials

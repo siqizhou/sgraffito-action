@@ -1,5 +1,5 @@
 Plan: agents verify the whole of docs/idea_development/main.tex
-Written 2027-01-02. Status: APPROVED by the owner 2027-01-02; starts when the table of computation times is in main.tex.
+Written 2027-01-02. Status: steps 0-3 FINISHED 2027-01-02, results in docs/verification_results.txt. Step 4 waits for the owner.
 Added by the owner: also check the reported computation times (agent A; measure again on the idle machine, before the other agents start).
 Figure numbers since this was written: the clay animation is Figure 5 (agent C), the segmentation figure is Figure 6.
  Priority: accuracy and rigor, not speed.

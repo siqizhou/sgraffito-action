@@ -1287,3 +1287,9 @@ what it means. Open tasks are in todo.txt.
   Means:  the sentence in Section 1.3 that the cut depth is measured from the recording is wrong. If depth_mm is ever correct, the simulated tip would
           be above the clay. The comment "measured cut depth" on SmootherConfig.cut_depth_m (1 mm) may have the same origin.
   Open:   owner decides: a fixed cut depth in the simulation, or a real measurement. Nothing changed in code or document.
+
+2027-01-02  Verification of the whole document (agents T, A-G, F1, F2)
+  Found:  docs/verification_results.txt. Method description right; wrong mostly where trial 3 or the meaning of data fields is concerned.
+          Largest problem is in the results, not the text: trial 3's TCP is 11-16 mm too high along the lines, because its footprints miss the line ends.
+          Checked by the main session with its own script: tip ends 23 mm above the visible lower ends, 13.4 mm offset to motion capture (median of 15 actions).
+  Open:   the owner's decision on the code errors.
