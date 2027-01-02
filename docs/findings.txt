@@ -1125,3 +1125,12 @@ what it means. Open tasks are in todo.txt.
   trial3 rerun (new action windows and footprints): 17 actions (was 16); no NaN rows inside any action (the
           spurious all-NaN action at the left edge is gone); 13 lines of 63-156 rows with boxes 4-11 mm wide;
           still wrong: action 14 has 872 rows (29 s), and actions 12, 15, 16, 17 are fragments (1-31 rows).
+
+2027-01-02  Trial 3: smoothed tip against motion capture, from the current files (found while drawing the tip frames)
+  Found:  over the frames that carve (contact > 0.5, motion capture valid) the smoothed tip is off by a median of
+          0.2 mm across the lines (x), 12.6 mm along them (y) and -1.8 mm in height; 13.4 mm in all. The tool axis is
+          off by a median of 8.1 degrees. In the frame of Figure tool_meshes (5670) it is 17 mm along y, 9.5 degrees.
+          The smoother's own 1 sigma in that frame is 0.2-0.7 mm.
+  Means:  the trial 3 tip is right across the lines and wrong along them, and its covariance is far too small.
+          Trial 1 in the same figure: the tip frame lies on the tool tip in the image (looked at, not measured).
+  Open:   the cause. Likely (not tested): the lines are all vertical, so the marks hardly fix the tip along them.
