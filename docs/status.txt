@@ -1,16 +1,27 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-02 05:00 (machine clock)
+Last updated: 2027-01-02 05:30 (machine clock)
 
 GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator (FoundationPose + GTSAM
   smoother, no fusion), working without the ArUco cube, checked against motion capture on trial3.
 
-RUNNING
-  Nothing. data/trial3/pose/ is in the current file format (rerun finished; the two later field renames,
-  action_index in both files, were applied to its saved files by renaming the keys, values untouched).
-  Current focus (owner): finish docs/idea_development/main.tex first; the trial3 problems below wait.
+RUNNING (started 2027-01-02 ~05:30, owner asked for both; briefs in todo.txt, items 18 and 19)
+  18 agent "check appendix A": read-only check of Appendix A of docs/idea_development/main.tex against the code
+     and the saved files of trials 1-3. Changes nothing. Scratch: .../scratchpad/agent_check_appendix/.
+     On its report: verify the items myself, then give the owner the list; edit main.tex only where the text is
+     agent-written or the owner says so (their words are precious), suggestions beside as comments otherwise.
+  19 agent "data format figure": one figure with two subfigures for Appendix A, from real images with
+     annotation: (a) front view of the canvas with F_0 and the fields of one action labelled, (b) a camera frame
+     of the tool with the tool body frame, the TCP frame and tip_in_tool_m. Writes
+     docs/idea_development/figures/{canvas_fields.png,tool_frames.png,data_format_figure.tex} and
+     data/agent_results/data_format_figure/make_figure.py. Does not edit main.tex.
+     On its report: open both images, check the frames sit on the tool, show the owner on a private page, add the
+     \input line to main.tex (an addition, after backing up), commit the figure files, push.
+  If the session died: both agents are gone; rerun from the briefs.
+  data/trial3/pose/ is in the current file format. Current focus (owner): finish main.tex first; the trial3
+  problems below wait.
 
 DONE THIS SESSION (all in findings.txt, 2027-01-02)
   One smoothed file; FoundationPose always runs; poses inside actions.npz; force/torque reader and synchronised
