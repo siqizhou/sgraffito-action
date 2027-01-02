@@ -952,3 +952,15 @@ what it means. Open tasks are in todo.txt.
   Checked: trials 1-2 rerun: all kept fields identical, (frame_index >= 0) equals the former observed,
           evaluate.py prints the same numbers; trial3's motion capture file rewritten from its caches, kept fields
           identical. The full trial1 heightfield replay before this change ran on the 6 x 6 covariance file.
+
+2027-01-02  Tool body pose out of actions.npz; its covariance into the smoothed file
+  Decided (owner): "remove T_canvas_tool from actions.npz, for trajectory_smoothed include cov for this as well".
+  Done:   actions.npz per action and frame: time_s, frame_number, frame_index, T_canvas_tip, contact_probability,
+          tip_pose_cov. T_canvas_tool is gone, and with it tip_in_tool_m (my addition: it only links the two
+          poses, so it means nothing there without the tool pose). trajectory_smoothed.npz keeps both poses and
+          tip_in_tool_m, and gains tool_pose_cov (frames, 6, 6): GTSAM's marginal of the tool pose, same axes and
+          units as tip_pose_cov but in the tool frame.
+  Checked: both trials rerun: every field that stayed is identical in both files; tool_pose_cov symmetric and
+          positive. Median 1 sigma, recorded / dropped: position 0.23 / 0.56 mm, rotation 0.24 / 0.50 deg (trial1);
+          0.23 / 0.57 mm, 0.27 / 0.53 deg (trial2). (The tip is less certain in position, 0.78 mm, because a
+          rotation error acts over the 0.18 m from the tool frame to the tip.)

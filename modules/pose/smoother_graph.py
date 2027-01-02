@@ -148,9 +148,9 @@ def carving_graph(base, path, times, state, carver, clay: Clay) -> gtsam.Nonline
     return graph
 
 
-def tips(graph, values, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Tip position per frame in the canvas frame, (n, 3), its covariance, (n, 3, 3), and the covariance of
-    the whole tip pose, (n, 6, 6), from a solved graph. The tip depends on the pose of its frame and on the
+def tips(graph, values, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Tip position per frame in the canvas frame, (n, 3), its covariance, (n, 3, 3), the covariance of
+    the whole tip pose, (n, 6, 6), and that of the tool pose, (n, 6, 6), from a solved graph. The tip depends on the pose of its frame and on the
     tip point, which are correlated:
     cov = (pose part, given the tip point) + (tip point part), with the sensitivity of each pose to the tip
     point from four extra linear solves. (GTSAM's joint marginal of pose and tip point gives the same but
@@ -158,7 +158,8 @@ def tips(graph, values, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     The pose covariance is for a small motion of the tip frame (`trajectory.tip_frame`) written in that frame,
     rotation about x, y, z (rad) first, then shift along x, y, z (m): GTSAM's order. Its position block, turned
     into the canvas frame, is the (3, 3) covariance. One thing is left out of it: a shift of the tip point also
-    turns the tip frame's axes a little (by the shift over the tool length, 0.18 m)."""
+    turns the tip frame's axes a little (by the shift over the tool length, 0.18 m).
+    The tool pose covariance is the same thing for the tool frame (GTSAM's marginal of that pose)."""
     tip_in_tool = values.atPoint3(TIP)
     marginals, linear = gtsam.Marginals(graph, values), graph.linearize(values)
     tip_cov = marginals.marginalCovariance(TIP)
@@ -173,10 +174,10 @@ def tips(graph, values, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     T_tool_tip = Pose3(tip_frame(tip_in_tool))
     to_tip = T_tool_tip.inverse().AdjointMap()            # a small motion of the tool frame, seen in the tip frame
     point_to_tip = np.vstack([np.zeros((3, 3)), T_tool_tip.rotation().matrix().T])      # a shift of the tip point
-    tip, cov, pose_cov = np.empty((n, 3)), np.empty((n, 3, 3)), np.empty((n, 6, 6))
+    tip, cov, pose_cov, tool_covs = np.empty((n, 3)), np.empty((n, 3, 3)), np.empty((n, 6, 6)), np.empty((n, 6, 6))
     for k in range(n):
         tip[k], d_pose, d_tip = tip_of(values.atPose3(X(k)), tip_in_tool)
-        tool_cov = marginals.marginalCovariance(X(k))
+        tool_cov = tool_covs[k] = marginals.marginalCovariance(X(k))
         pose_to_point = np.stack([m.at(X(k)) - still.at(X(k)) for m in moved], 1)      # d(pose) / d(tip point)
         # d(tip) / d(tip point), through the pose alone and in total
         through_pose = d_pose @ pose_to_point
@@ -184,4 +185,4 @@ def tips(graph, values, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         cov[k] = d_pose @ tool_cov @ d_pose.T - through_pose @ tip_cov @ through_pose.T + total @ tip_cov @ total.T
         both = to_tip @ pose_to_point @ tip_cov @ point_to_tip.T                      # pose and tip point together
         pose_cov[k] = to_tip @ tool_cov @ to_tip.T + both + both.T + point_to_tip @ tip_cov @ point_to_tip.T
-    return tip, cov, pose_cov
+    return tip, cov, pose_cov, tool_covs

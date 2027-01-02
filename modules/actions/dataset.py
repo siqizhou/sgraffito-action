@@ -12,8 +12,8 @@ clay surface, x right, y up, z out of the clay. Images and maps are indexed
 A sample holds:
 
     what the canvas looked like     canvas_before_rgb, canvas_after_rgb, mark (this action's pixels)
-    what the tool did, per frame    time_s, frame_number, frame_index, T_canvas_tool, T_canvas_tip,
-                                    contact_probability, tip_pose_cov
+    what the tool did, per frame    time_s, frame_number, frame_index, T_canvas_tip, contact_probability,
+                                    tip_pose_cov
                                     (the smoothed trajectory, one row per frame the camera took; frame_index is
                                     the frame's row among the recorded frames, and -1 where the recorder
                                     dropped the frame and the pose is filled in)
@@ -25,7 +25,7 @@ A sample holds:
                                     signal over that frame's interval (interpolated across gaps); in the
                                     sensor's own frame; NaN only before the sensor started or after it stopped
     summary                         index, start_s, end_s, centre_mm, extent_mm, cut_depth_mm, groove_height_mm,
-                                    surface_height_mm, tip_in_tool_m
+                                    surface_height_mm
 """
 
 from __future__ import annotations
@@ -35,8 +35,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-PER_FRAME = ("time_s", "frame_number", "frame_index", "T_canvas_tool", "T_canvas_tip", "contact_probability",
-             "tip_pose_cov")                                                           # of the smoothed trajectory
+PER_FRAME = ("time_s", "frame_number", "frame_index", "T_canvas_tip", "contact_probability", "tip_pose_cov")                                                           # of the smoothed trajectory
 PER_ACTION = ("index", "start_frame", "end_frame", "start_s", "end_s", "centre_mm", "extent_mm", "cut_depth_mm",
               "groove_height_mm", "surface_height_mm")
 
@@ -66,6 +65,6 @@ def load_actions(pose_dir: str) -> list[dict]:
         before, after = (canvas_state(actions["canvas_clean_rgb"], actions["canvas_finished_rgb"],
                                       actions["action_map"], done) for done in (index - 1, index))
         sample.update(canvas_before_rgb=before, canvas_after_rgb=after, mark=actions["action_map"] == index,
-                      map_mm_per_px=actions["map_mm_per_px"], tip_in_tool_m=actions["tip_in_tool_m"])
+                      map_mm_per_px=actions["map_mm_per_px"])
         samples.append(sample)
     return samples

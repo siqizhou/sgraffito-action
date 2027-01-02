@@ -65,8 +65,9 @@ pose/trajectory_smoothed.npz      the one to use: one estimator, smooth motion a
                                   in dropped frames. `frame_index` = row in the files with one row per
                                   recorded frame, -1 for a dropped frame. Per row, nothing that follows from
                                   another field: `time_s`, `frame_number`, `action`, `T_canvas_tool`,
-                                  `T_canvas_tip`, `contact_probability`, `tip_pose_cov` (6 x 6 uncertainty of
-                                  `T_canvas_tip`: rotation in rad, then position in m, in the tip frame); NaN before the first and after the last pose measurement.
+                                  `T_canvas_tip`, `contact_probability`, `tip_pose_cov` and `tool_pose_cov` (6 x 6
+                                  uncertainty of `T_canvas_tip` and of `T_canvas_tool`: rotation in rad, then
+                                  position in m, each in its own frame); NaN before the first and after the last pose measurement.
                                   Once: `tip_in_tool_m`
 pose/actions.npz                  per action: time span (`start_frame`..`end_frame` in the recording,
                                   `start_row`..`end_row` in trajectory_smoothed.npz), position, cut depth,
