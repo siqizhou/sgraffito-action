@@ -8,17 +8,14 @@ GOAL RIGHT NOW
   smoother, no fusion), working without the ArUco cube, checked against motion capture on trial3.
 
 RUNNING
-  20 agent "second check of Appendix A" (started 2027-01-02 ~08:30, owner: "launch an agent to check appendix
-     thoroughly again"): read-only check of the whole appendix, its three tables and Figure A.1 against code and
-     the data of trials 1-2, including an independent verdict on the owner's doubt about the canvas z axis in
-     Figure A.1(b) (my check: the drawing is right, the difference is perspective; page
-     https://claude.ai/artifact/9Sit4NMXfwKsRwrNUQ8zLJ). Scratch: .../scratchpad/agent_check_appendix2/.
-     On its report: verify, give the owner the list, fix what they approve (their words are precious).
-  Background job: trial3 pipeline rerun from stage 6 (new action windows and footprints);
-     log data/agent_results/trial3/pipeline_rerun_action_frames.log; ~45 min. Then check load_actions on it.
+  Nothing. Agent 20 (second check of Appendix A) and the trial3 rerun are finished (findings, last entry).
   Current focus (owner): finish docs/idea_development/main.tex; the trial3 problems below wait.
+  Waiting for the owner: whether to draw the canvas frame at the tip in Figure A.1(b) (or a caption sentence);
+  a few typos in their own sentences (findings, last entry); whether to remove the depth-related once-per-recording
+  fields from actions.npz (height maps, base_below_surface_mm, depth_noise_mm, canvas_size_mm).
   Builds of main.tex from here: latexmk with -outdir AND -auxdir in scratch (the .latexmkrc points both at outputs/).
-  The figure now sits inline in main.tex (the owner moved it; figures/data_format_figure.tex is empty).
+  The figure sits inline in main.tex (the owner moved it; figures/data_format_figure.tex is empty).
+  Regenerate the figure: findings, "Data format figure".
 
 DONE THIS SESSION (all in findings.txt, 2027-01-02)
   One smoothed file; FoundationPose always runs; poses inside actions.npz; force/torque reader and synchronised
