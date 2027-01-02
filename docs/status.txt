@@ -8,7 +8,13 @@ GOAL RIGHT NOW
   smoother, no fusion), working without the ArUco cube, checked against motion capture on trial3.
 
 RUNNING
-  Nothing. Agent 20 (second check of Appendix A) and the trial3 rerun are finished (findings, last entry).
+  Agent 21 (critic, started 2027-01-02): reviews the three FoundationPose sentences under "Tool Body Pose
+  Estimation" in main.tex for rigor (against modules/pose/foundation_pose.py, tool_model.py, run_pose_pipeline.py)
+  and for the owner's writing style (from their published papers). It edits nothing and only reports; on its
+  report, check its claims in the code, then revise the three sentences. Lost if it dies: nothing, restart it.
+  main.tex now: three strict sentences on FoundationPose (inputs, output, no covariance from FoundationPose);
+  the TCP paragraph is commented out until the owner asks for the smoothing step (the tip is estimated in that
+  same step). Backup: /tmp/claude-1000/s/590811535916/scratchpad/main_before_fp_strict.tex (can be wiped).
   Current focus (owner): finish docs/idea_development/main.tex; the trial3 problems below wait.
   Waiting for the owner: whether to draw the canvas frame at the tip in Figure A.1(b) (or a caption sentence);
   a few typos in their own sentences (findings, last entry); whether to remove the depth-related once-per-recording
