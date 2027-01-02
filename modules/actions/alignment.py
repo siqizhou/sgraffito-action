@@ -44,12 +44,14 @@ class TipAlignment:
 
 def carving_frames(action_id: np.ndarray, tip: np.ndarray, carving: np.ndarray,
                    marks: dict[int, np.ndarray]) -> np.ndarray:
-    """Per frame, the action being carved: the action detector's windows (`action_id`, 0 = none), each extended
-    before and after over the frames in which the tip is carving that action's mark.
-    The detector dates an action by when its mark is seen appearing, and the hand and the tool hide the mark
-    at first, so its windows start late. The estimated tip is not hidden: a frame belongs to an action if the
-    tip is carving (`carving`, (N,) bool) and the mark nearest to the tip is that action's, in an unbroken run
-    that reaches the action's window. Frames inside another action's window stay with that action.
+    """Per frame, the action being carved: the action detector's windows (`action_id`, 0 = none), each moved
+    to start at the first and end at the last frame in which the tip is carving that action's mark.
+    The detector dates an action by when its mark is seen appearing: the hand and the tool hide the mark at
+    first, so its windows start late, and they end after the tool has left the clay. The estimated tip is not
+    hidden. A frame carves an action if the tip is carving (`carving`, (N,) bool) and the mark nearest to the
+    tip is that action's. A window is extended over the unbroken run of such frames before and after it
+    (frames inside another action's window stay with that action), then cut back to its first and last such
+    frame. A window without any such frame is kept as the detector gave it.
     `tip`: (N, 3) metres, canvas frame; `marks`: per action, its mark pixels in millimetres."""
     indices = [index for index, points in marks.items() if len(points)]
     if not indices:
@@ -66,6 +68,10 @@ def carving_frames(action_id: np.ndarray, tip: np.ndarray, carving: np.ndarray,
             while 0 <= k < len(tip) and action_id[k] == 0 and under_tip[k] == index:
                 extended[k] = index
                 k += step
+        window = np.nonzero(extended == index)[0]
+        carves = window[under_tip[window] == index]
+        if len(carves):
+            extended[window[(window < carves[0]) | (window > carves[-1])]] = 0
     return extended
 
 

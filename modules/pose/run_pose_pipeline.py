@@ -299,7 +299,8 @@ def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: 
     name = "foundation_pose"
     smoothed = smooth(times, {name: on_timeline(trajectories[name].T_canvas_tool, recorded)},
                       action_id, marks, carved.interval_s, tool.tip)
-    # The detector's windows start late (the hand hides a new mark): extended over the frames that carve the mark.
+    # The detector's windows start late (the hand hides a new mark) and end after the lift-off: moved to the
+    # frames that carve the mark.
     action_id = carving_frames(action_id, smoothed.tip_m, smoothed.contact > 0.5, marks)
     per_frame, once = smoothed_arrays(smoothed, times, numbers, recorded, action_id)
     # One row per camera frame, dropped ones included (`frame_index` -1). Every other file of the pipeline has
@@ -349,6 +350,7 @@ def stage_actions_file(recording, canvas, trajectories, smoothed, wrenches, acti
     tips = [trajectory.tip for trajectory in trajectories.values()]
     agreement = estimator_agreement(actions, tips[0], tips[-1]) if len(tips) == 2 else None
     rows = {s.index: np.flatnonzero(smoothed["action_index"] == s.index) for s in found}   # in the smoothed file
+    footprints = mark_points(actions, canvas)     # per action: (n, 2) canvas positions of its mark pixels, mm
     during = {}                                   # per action: force and torque, one row per pose
     for field in ("force_N", "torque_Nm") if wrenches else ():
         synced = at_frames(wrenches["time_s"], wrenches[field], smoothed["time_s"])
@@ -358,7 +360,8 @@ def stage_actions_file(recording, canvas, trajectories, smoothed, wrenches, acti
         **{f"action_{index:02d}/{field}": smoothed[field][part]
            for index, part in rows.items() for field in PER_FRAME},
         **during,
-        footprint_centre_mm=[s.centre_mm for s in found], footprint_box_mm=[s.extent_mm for s in found],
+        footprint_centre_mm=[footprints[s.index].mean(0) for s in found],
+        footprint_box_mm=[np.ravel([footprints[s.index].min(0), footprints[s.index].max(0)], "F") for s in found],
         depth_mm=depth.cut_mm, depth_noise_mm=depth.cut_noise_mm,
         # Maps are stored bottom row first, so index [y, x] counts from the canvas origin.
         height_clean_mm=np.flipud(depth.height_clean_mm), height_finished_mm=np.flipud(depth.height_finished_mm),

@@ -228,7 +228,9 @@ def actions_from_onsets(onsets: MarkOnsets, times: np.ndarray, config: ActionCon
             merged.append(interval)
     found = []
     for start, end in merged:
-        member = (onset >= start) & (onset <= end)
+        # An action's pixels appeared during it, on the mark it drew: a pixel of another mark that is first seen
+        # in the same interval (it was hidden, or slow to darken) is not this action's.
+        member = (onset >= start) & (onset <= end) & (mark_of_pixel == main_mark((start, end)))
         if member.sum() < config.min_action_px:
             continue
         # Trim the slow tails: keep the span in which the middle of the action's pixels appeared.

@@ -25,7 +25,8 @@ A sample holds:
                                     row per frame like the poses (same time_s), each the mean of the sensor's
                                     signal over that frame's interval (interpolated across gaps); in the
                                     sensor's own frame; NaN only before the sensor started or after it stopped
-    summary                         footprint_centre_mm (x, y), footprint_box_mm (x min, x max, y min, y max),
+    summary                         footprint_centre_mm (x, y: mean of the footprint's pixels), footprint_box_mm (the box
+                                    that encloses the footprint: x min, x max, y min, y max),
                                     depth_mm (how far the groove is below the clay beside it: positive = below;
                                     from the depth camera, not usable yet: most values come out negative)
 """

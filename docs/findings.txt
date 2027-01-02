@@ -1078,3 +1078,26 @@ what it means. Open tasks are in todo.txt.
           median and footprint_box_mm the 2nd-98th percentile box of the mark pixels, and both are pixel index x 1.0
           (not x map_mm_per_px: up to 1.4 mm too small). Other items (text of main.tex): see the report to the owner.
   Lesson: latexmk in docs/idea_development needs -auxdir as well as -outdir to stay out of outputs/ (.latexmkrc).
+
+2027-01-02  Actions end at the last carving frame; footprint box encloses the footprint; stray pixels removed
+  Asked (owner, on the data format figure): (1) rows at the end of an action with no contact, (2) the bounding
+          box does not enclose the footprint; then "also fix all the issues you mentioned" (appendix check).
+  Done:   (1) actions.carving_frames now also cuts each window back to its first and last frame that carves the
+          action's mark (a window without any such frame is kept as detected).
+          (2) footprint_box_mm is the enclosing box of the footprint's pixels and footprint_centre_mm their mean,
+          both through map_mm_per_px (were: 2nd-98th percentile box and median, at 1.0 mm per pixel).
+          (3) The enclosing box exposed stray pixels (trial1 action 11: one pixel 50 mm from the line; box 60 mm
+          wide). Cause: the detector gave an action every pixel first seen during its interval. Now only those on
+          the connected mark it drew (marks.py, `main_mark`, no new constant).
+          (4) main.tex: all text items of the appendix check (see the entry above) and a paragraph in A.2 listing
+          the once-per-recording fields of actions.npz.
+  Result: boxes 6-12 mm wide on every action of trials 1-2; same 18 and 20 actions; mark pixels 5310 -> 5302
+          (trial1), 7253 -> 6810 (trial2). trial1: every action's rows are carving frames, none outside its box,
+          96-100% of the mark's height covered except action 8 (78%). trial2: actions 7, 13, 16 cover 18-29%
+          (burst actions); 4-21 non-carving rows inside most other actions (lifts within a line).
+  Evaluation (data/agent_results/footprint/evaluate_after.txt against fusion/evaluate_after.txt):
+          trial1 unchanged (missed 547 -> 542 mm2, false 774 -> 772 mm2, the rest identical).
+          trial2 mixed and small: held-out median 0.52 -> 0.51 mm, p90 2.44 -> 2.36, over 10 mm 6 -> 7 (own 13 -> 16);
+          missed 810 -> 705 mm2, false 0.214 -> 0.215; pieces on time 0.895 -> 0.913, held-out any time 0.672 -> 0.657.
+  Open:   trial3 to rerun (stage 6 onward, ~45 min). Reference copies before the change:
+          data/agent_results/footprint/before_trial{1,2}/.
