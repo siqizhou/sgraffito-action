@@ -9,7 +9,9 @@ Outputs, next to the recording (every field, the canvas frame and the units: REA
     pose/trajectory_smoothed.npz      the trajectory to use: one estimator, smooth motion and the canvas combined;
                                       one row per frame the camera took, also the ones the recorder dropped
     pose/trajectory_<estimator>.npz   the tip per frame from one estimator alone
-    pose/actions.npz                  per action: time span, position, cut depth; front-view maps of the canvas
+    pose/actions.npz                  per action: time span, position, cut depth, its poses (and forces);
+                                      front-view maps of the canvas
+    pose/trajectory_force_torque.npz  only if force/torque measurements were recorded: all of them
     pose/cache/                       per-stage results (pose/cache.py); delete a file to redo that stage,
                                       or use --force to redo all of them
 
@@ -20,6 +22,8 @@ Stages:
     3 marker_cube      cube calibration and a marker-based tool pose per frame
     4 tool_model       tip + handle calibration, mesh for FoundationPose
     5 foundation_pose  a second tool pose per frame, from the FoundationPose network (needs the GPU)
+    3-5 without a marker cube on the tool (--tool-phrase): the tool outlined in the image by SAM 3, its
+                       mesh from the depth camera, its pose per frame from FoundationPose, then the tip
     6 actions          actions, from the marks appearing on the canvas, their depth, and when each mark
                        pixel was carved (seen frame by frame, hand and tool masked by depth)
     7 trajectory       per estimator: tip refitted to the marks, tip in the canvas frame;
@@ -30,6 +34,13 @@ Stages:
 FoundationPose always runs: the smoothed trajectory is built from its pose (needs the GPU).
 Use --calibration-from <other recording>.db3 to reuse that recording's marker-cube and tip
 calibration (same physical tool) instead of calibrating again from this recording.
+Force/torque measurements (WrenchStamped messages) are saved when they are in the recording, or in
+another .db3 file given with --force-torque.
+A tool with no marker cube needs a phrase that names it, and SAM 3 (third_party/setup_sam.sh):
+
+    source third_party/env_sam.sh
+    $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial3/recording2_realsense.db3 \
+        --tool-phrase "white star-shaped object"
 """
 
 from __future__ import annotations
@@ -45,6 +56,7 @@ sys.path[0] = str(Path(__file__).resolve().parents[1])
 from data_parser import visualize  # noqa: E402
 from pose import geometry as geo  # noqa: E402
 from pose.cache import StageCache  # noqa: E402
+from data_parser.wrench import read_wrenches  # noqa: E402
 from pose.canvas import estimate_canvas  # noqa: E402
 from pose.config import PipelineConfig  # noqa: E402
 from pose.foundation_pose import STARTS, FoundationPoseConfig, FoundationPoseTracker  # noqa: E402
@@ -53,16 +65,19 @@ from pose.markers import MarkerDetector  # noqa: E402
 from pose.report import pose_section  # noqa: E402
 from pose.rgbd import RgbdRecording  # noqa: E402
 from pose.smoother import smooth  # noqa: E402
+from pose.tool_masks import frames_every, text_masks  # noqa: E402
 from pose.tool_model import ToolModel, build_mesh, calibrate_tip, measure_handle, silhouette  # noqa: E402
-from pose.trajectory import build_trajectory, camera_timeline, on_timeline, smoothed_arrays  # noqa: E402
-from actions import (align_tip, carving_times, detect_actions, estimator_agreement, map_mm_per_px,  # noqa: E402
-                     mark_distance, mark_points, measure_depth)
+from pose.tool_shape import MESH_ROUNDS, first_pose, stillest_view, tool_mesh, view  # noqa: E402
+from pose.trajectory import at_frames, build_trajectory, camera_timeline, on_timeline, smoothed_arrays  # noqa: E402
+from actions import (align_tip, carving_times, detect_actions, estimator_agreement, last_clear_frames,  # noqa: E402
+                     map_mm_per_px, mark_distance, mark_points, measure_depth)
 from actions.dataset import PER_FRAME  # noqa: E402
 
 
 def run(recording_path: str, config: PipelineConfig, mesh_parts: str = "cube", force: bool = False,
-        calibration_from: str | None = None) -> Path:
+        calibration_from: str | None = None, force_torque: str | None = None) -> Path:
     """Run every stage on one recording (see the module docstring) and return the path of its HTML page.
+    `force_torque`: a .db3 file with the force/torque measurements, if they are not in the recording itself.
     `mesh_parts`: what FoundationPose tracks, "cube" or "tool". `force`: recompute cached stages.
     `calibration_from`: another recording of the same tool, whose cube and tip calibration is reused."""
     out = Path(recording_path).parent / "pose"                   # the stage caches are in out / "cache"
@@ -73,15 +88,20 @@ def run(recording_path: str, config: PipelineConfig, mesh_parts: str = "cube", f
 
     observations = stage_markers(recording, detector, cache)
     canvas = stage_canvas(recording, detector, config, cache)
-    cube, marker_poses, faces = stage_marker_cube(observations, recording.K, config, cache, calibration_from)
-    tool, mesh, mesh_path = stage_tool_model(recording, canvas, cube, marker_poses, faces, config, cache,
-                                             calibration_from, mesh_parts)
-    fp_result = stage_foundation_pose(recording, mesh, mesh_path, marker_poses, faces, cache, mesh_parts)
-    estimates = {"markers": marker_poses, "foundation_pose": fp_result.T_cam_tool}  # each (N, 4, 4) T_cam_tool
+    if config.tool.phrase:                                       # nothing on the tool: only FoundationPose sees it
+        tool, mesh, fp_result = stage_tool_without_markers(recording, canvas, config, cache)
+        faces, estimates = np.zeros(len(recording), int), {"foundation_pose": fp_result.T_cam_tool}
+    else:
+        cube, marker_poses, faces = stage_marker_cube(observations, recording.K, config, cache, calibration_from)
+        tool, mesh, mesh_path = stage_tool_model(recording, canvas, cube, marker_poses, faces, config, cache,
+                                                 calibration_from, mesh_parts)
+        fp_result = stage_foundation_pose(recording, mesh, mesh_path, marker_poses, faces, cache, mesh_parts)
+        estimates = {"markers": marker_poses, "foundation_pose": fp_result.T_cam_tool}  # each (N, 4, 4) T_cam_tool
     actions, depth, carved = stage_actions(recording, canvas, cache)
     trajectories = stage_trajectory(recording, canvas, tool, estimates, actions, config, out)
     smoothed = stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out)
-    agreement = stage_actions_file(recording, canvas, trajectories, smoothed, actions, depth, out)
+    wrenches = stage_force_torque(recording, force_torque or recording_path, out)
+    agreement = stage_actions_file(recording, canvas, trajectories, smoothed, wrenches, actions, depth, out)
     return stage_page(recording_path, recording, canvas, tool, faces, estimates, trajectories, fp_result, mesh,
                       actions, depth, agreement, cache)
 
@@ -156,19 +176,66 @@ def stage_foundation_pose(recording, mesh, mesh_path, marker_poses, faces, cache
         # marker pose is offered to the tracker as one of its starting poses.
         masks = {int(i): silhouette(mesh, marker_poses[i], recording.K, shape) for i in np.nonzero(faces >= 2)[0]}
         starts = {int(i): marker_poses[i] for i in np.nonzero(faces >= 1)[0]}
-        tracker = FoundationPoseTracker(mesh_path, (shape[1], shape[0]), FoundationPoseConfig())
-        try:
-            return tracker.run(recording.frames(), masks, n, starts,
-                               progress=lambda i: print(f"  frame {i}/{n}", end="\r") if i % 100 == 0 else None)
-        finally:
-            tracker.close()
+        return _track(recording, mesh_path, masks, starts)
 
     result = cache.get(f"5_foundation_pose_{mesh_parts}", compute)
-    print(f"  {int(geo.has_pose(result.T_cam_tool).sum())}/{n} frames, "
+    _print_track(result)
+    return result
+
+
+def _track(recording, mesh_path: Path, masks: dict, starts: dict | None):
+    """FoundationPose on every frame of the recording (`foundation_pose.TrackResult`). `masks`, `starts`:
+    frame index -> tool mask, and -> a pose to try as a start (see `FoundationPoseTracker.run`)."""
+    n, (height, width) = len(recording), recording.frame(0).depth_m.shape
+    tracker = FoundationPoseTracker(mesh_path, (width, height), FoundationPoseConfig())
+    try:
+        return tracker.run(recording.frames(), masks, n, starts,
+                           progress=lambda i: print(f"  frame {i}/{n}", end="\r") if i % 100 == 0 else None)
+    finally:
+        tracker.close()
+
+
+def _print_track(result) -> None:
+    """What FoundationPose did, in two lines."""
+    print(f"  {int(geo.has_pose(result.T_cam_tool).sum())}/{len(result.start)} frames, "
           f"{int(result.registered.sum())} registrations at {result.seconds_per_registration:.1f} s each, "
           f"{result.seconds_per_frame * 1e3:.1f} ms per tracked frame")
     print("  pose kept from: " + ", ".join(f"{name} {int((result.start == k).sum())}" for k, name in enumerate(STARTS)))
-    return result
+
+
+def stage_tool_without_markers(recording, canvas, config, cache):
+    """Stages 3-5 for a tool with no marker cube: masks of the tool from SAM 3 and the phrase that names it,
+    the tool's mesh from the depth camera, its pose per frame from FoundationPose, and the tip.
+    Returns (tool, mesh, FoundationPose's result); the tool frame is that of the mesh (tool_shape.py)."""
+    print("3 tool masks")
+    masks = cache.get("3_tool_masks", lambda: text_masks(
+        recording, frames_every(recording.times_s, config.tool.mask_every_s), config.tool.phrase))
+    print(f"  \"{config.tool.phrase}\" found whole in {len(masks)} frames, looked for every {config.tool.mask_every_s} s")
+    print("4-5 tool mesh and foundation pose")
+    mesh_path = cache.folder / "tool_seen.ply"
+
+    def compute():
+        """Mesh from the one view where the tool is stillest, track with it; then, `MESH_ROUNDS` times,
+        the mesh again from all the views the track gives a pose for, and track with that."""
+        first = stillest_view(recording, masks)
+        poses = np.full((len(recording), 4, 4), np.nan)
+        poses[first] = first_pose(view(recording.frame(first), masks[first])[0])
+        for _ in range(1 + MESH_ROUNDS):
+            mesh = tool_mesh(recording, masks, poses, first)
+            mesh.write_ply(mesh_path)
+            result = _track(recording, mesh_path, masks, None)
+            poses = result.T_cam_tool
+        return mesh, result
+
+    mesh, result = cache.get("5_foundation_pose_seen", compute)
+    _print_track(result)
+    # The tip, from the fact that it rests on the clay while carving (stage 7 refits it to the marks).
+    tool = cache.get("4_tool_model", lambda: ToolModel(None, calibrate_tip(
+        canvas.T_canvas_cam @ result.T_cam_tool[geo.has_pose(result.T_cam_tool)], config.tool.contact_band_m), None))
+    tip = tool.tip_calibration
+    print(f"  mesh of {len(mesh.faces)} triangles; tip at {np.round(tool.tip * 1e3, 1)} mm in the tool frame "
+          f"({tip.contact_frames}/{tip.frames} contact frames, height rms {tip.residual_rms_m * 1e3:.2f} mm)")
+    return tool, mesh, result
 
 
 def stage_actions(recording, canvas, cache):
@@ -178,8 +245,9 @@ def stage_actions(recording, canvas, cache):
 
     def compute():
         """Find the actions, then measure how deep each was cut."""
-        found = detect_actions(recording, canvas)
-        return found, measure_depth(recording, canvas, found)
+        finished = last_clear_frames(recording, canvas)     # the recording may end with the hand in view
+        found = detect_actions(recording, canvas, finished)
+        return found, measure_depth(recording, canvas, found, finished)
 
     actions, depth = cache.get("6_actions", compute)
     print(f"  {len(actions.actions)} actions from {actions.mark_pixels} mark pixels, "
@@ -231,12 +299,10 @@ def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: 
     name = "foundation_pose"
     smoothed = smooth(times, {name: on_timeline(trajectories[name].T_canvas_tool, recorded)},
                       action_id, marks, carved.interval_s, tool.tip)
-    per_frame, once = smoothed_arrays(smoothed, times, numbers, recorded, action_id,
-                                      mark_distance(smoothed.tip_m, action_id, marks))
-    # One row per camera frame, dropped ones included (`observed` False). Every other file of the pipeline has
+    per_frame, once = smoothed_arrays(smoothed, times, numbers, recorded, action_id)
+    # One row per camera frame, dropped ones included (`frame_index` -1). Every other file of the pipeline has
     # one row per recorded frame: `frame_index` is that row, and actions.npz has each action's rows in this file.
-    np.savez(out / "trajectory_smoothed.npz", **per_frame, **once,
-             frame_index=on_timeline(np.arange(n, dtype=float), recorded, -1).astype(int))
+    np.savez(out / "trajectory_smoothed.npz", **per_frame, **once)
     carving = smoothed.contact > 0.5
     print("  smoothed: " + ", ".join(f"{name} noise {sigma[1] * 1e3:.1f} mm / {np.degrees(sigma[0]):.1f} deg"
                                      for name, sigma in smoothed.noise.items())
@@ -247,32 +313,56 @@ def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: 
     return {**per_frame, **once}
 
 
-def stage_actions_file(recording, canvas, trajectories, smoothed, actions, depth, out: Path):
+def stage_force_torque(recording, source: str, out: Path) -> dict:
+    """Stage 7, only if a force/torque sensor was recorded: every measurement of every sensor found in the .db3
+    file `source` (data_parser/wrench.py), written to trajectory_force_torque.npz in `out` under the keys
+    "sensor_<k>/<field>", k counting the sensors from 0 in the order of their topic names. Returns those arrays
+    (empty without a sensor; then no file is written). Forces and torques stay in the sensor's own frame.
+    `time_s` puts the sensor's time stamps on the recording's clock (0 = first frame); this is right only if
+    the sensor's computer and the camera time stamps share one clock, which nothing here checks."""
+    arrays = {}
+    for k, wrench in enumerate(read_wrenches(source)):
+        arrays.update({f"sensor_{k}/time_s": wrench.stamp_s - recording.start_s, f"sensor_{k}/stamp_s": wrench.stamp_s,
+                       f"sensor_{k}/received_s": wrench.received_s, f"sensor_{k}/force_N": wrench.force_N,
+                       f"sensor_{k}/torque_Nm": wrench.torque_Nm, f"sensor_{k}/frame_id": wrench.frame_id,
+                       f"sensor_{k}/topic": wrench.topic})
+        inside = (arrays[f"sensor_{k}/time_s"] >= 0) & (arrays[f"sensor_{k}/time_s"] <= recording.times_s[-1])
+        print(f"  force/torque sensor {k} ({wrench.topic}): {len(inside)} measurements, "
+              f"{int(inside.sum())} during the recording -> trajectory_force_torque.npz")
+    (out / "trajectory_force_torque.npz").unlink(missing_ok=True)      # not one left from an earlier run
+    if arrays:
+        np.savez_compressed(out / "trajectory_force_torque.npz", **arrays)
+    return arrays
+
+
+def stage_actions_file(recording, canvas, trajectories, smoothed, wrenches, actions, depth, out: Path):
     """Stage 7, per action: writes actions.npz into `out`, everything needed to learn from: one entry per action,
     each action's part of the smoothed trajectory (`smoothed`: the fields of trajectory_smoothed.npz) under the
-    keys "action_<index>/<field>" (actions differ in length, so each has its own arrays), and the front-view
-    maps of the canvas. Returns how well the estimators agree per action (`actions.ActionAgreement`), or None when
+    keys "action_<index>/<field>" (actions differ in length, so each has its own arrays), the force and
+    torque of each sensor (`wrenches`, from `stage_force_torque`) on the same rows, so at the same times, as
+    the poses (`trajectory.at_frames`) under "action_<index>/sensor_<k>/<field>", and the front-view maps of the canvas. Returns how well the estimators agree per action (`actions.ActionAgreement`; for the page, not saved), or None when
     there is only one estimator and so nothing to compare."""
     found = actions.actions
     tips = [trajectory.tip for trajectory in trajectories.values()]
     agreement = estimator_agreement(actions, tips[0], tips[-1]) if len(tips) == 2 else None
-    unknown = np.full(len(found), np.nan)
     row = np.flatnonzero(camera_timeline(recording.times_s, recording.frame_numbers)[2])  # of a recorded frame
     rows = {s.index: slice(row[s.start_frame], row[s.end_frame] + 1) for s in found}
+    during = {}                                   # per action and sensor: force and torque, one row per pose
+    for sensor in sorted({key.split("/")[0] for key in wrenches}):
+        for field in ("force_N", "torque_Nm"):
+            synced = at_frames(wrenches[f"{sensor}/time_s"], wrenches[f"{sensor}/{field}"], smoothed["time_s"])
+            during.update({f"action_{index:02d}/{sensor}/{field}": synced[part] for index, part in rows.items()})
     np.savez_compressed(
         out / "actions.npz",
         **{f"action_{index:02d}/{field}": smoothed[field][part]
            for index, part in rows.items() for field in PER_FRAME},
-        tip_in_tool_m=smoothed["tip_in_tool_m"],
+        **during,
         index=[s.index for s in found], start_frame=[s.start_frame for s in found],
         end_frame=[s.end_frame for s in found],
         start_row=[row[s.start_frame] for s in found], end_row=[row[s.end_frame] for s in found], start_s=[s.start_s for s in found], end_s=[s.end_s for s in found],
         centre_mm=[s.centre_mm for s in found], extent_mm=[s.extent_mm for s in found],
         cut_depth_mm=depth.cut_mm, cut_depth_noise_mm=depth.cut_noise_mm,
         groove_height_mm=depth.floor_mm, surface_height_mm=depth.surface_mm,
-        tip_distance_mm=agreement.distance_mm if agreement else unknown,
-        tip_distance_max_mm=agreement.peak_mm if agreement else unknown,
-        estimators_disagree=agreement.flagged if agreement else np.zeros(len(found), bool),
         # Maps are stored bottom row first, so index [y, x] counts from the canvas origin.
         height_clean_mm=np.flipud(depth.height_clean_mm), height_finished_mm=np.flipud(depth.height_finished_mm),
         action_map=np.flipud(actions.action_map),
@@ -306,7 +396,13 @@ if __name__ == "__main__":
     parser.add_argument("--mesh", choices=("cube", "tool"), default="cube",
                         help="what FoundationPose tracks: the marker cube alone, or the whole tool")
     parser.add_argument("--force", action="store_true", help="recompute every stage")
+    parser.add_argument("--tool-phrase", metavar="PHRASE",
+                        help="for a tool with no marker cube: a few words that name it for SAM 3")
     parser.add_argument("--calibration-from", metavar="RECORDING",
                         help="reuse the marker-cube and tip calibration of another recording of the same tool")
+    parser.add_argument("--force-torque", metavar="DB3",
+                        help="a .db3 file with the force/torque measurements, if they are not in the recording")
     args = parser.parse_args()
-    run(args.recording, PipelineConfig(), args.mesh, args.force, args.calibration_from)
+    config = PipelineConfig()
+    config.tool.phrase = args.tool_phrase
+    run(args.recording, config, args.mesh, args.force, args.calibration_from, args.force_torque)

@@ -32,6 +32,12 @@ class ToolConfig:
     # Contact frames (tip touching the canvas) are those where the tip is within
     # this distance of the surface; used to calibrate the tip and label actions.
     contact_band_m: float = 0.0015
+    # A tool with no marker cube: the phrase that names it for SAM 3 (tool_masks.py), e.g. "white star-shaped
+    # object". None = the tool has the marker cube.
+    phrase: str | None = None
+    # ...and how often SAM 3 outlines it. FoundationPose registers on these masks and is checked against
+    # them, so a lost track is noticed within this time. A mask takes SAM 3 about 0.4 s.
+    mask_every_s: float = 1.0
 
 
 @dataclass

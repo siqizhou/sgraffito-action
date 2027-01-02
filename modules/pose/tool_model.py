@@ -1,7 +1,8 @@
 """Stage 4 - the tool model.
 
 Everything here is expressed in the tool frame, which is the cube frame of
-`marker_cube.py` (origin at the cube centre).
+`marker_cube.py` (origin at the cube centre). A tool with no marker cube gets its
+mesh from `tool_shape.py` instead, and only the tip calibration from here.
 
 Two things are measured from the recording, with the marker cube as the reference:
 
@@ -56,7 +57,7 @@ class Handle:
 @dataclass
 class ToolModel:
     """What is known about the tool, all in the tool frame."""
-    cube: MarkerCube
+    cube: MarkerCube | None      # None for a tool with no marker cube (its mesh comes from tool_shape.py)
     tip_calibration: TipCalibration
     handle: Handle | None
 
@@ -174,7 +175,7 @@ def measure_handle(recording, T_cam_tool: dict[int, np.ndarray]) -> Handle | Non
 
 # --------------------------------------------------------------- mesh ---------
 
-class _MeshBuilder:
+class Mesh:
     """Flat-colored quads; every quad owns its vertices so colors stay crisp."""
 
     def __init__(self):
@@ -213,7 +214,7 @@ class _MeshBuilder:
         return np.array(self.vertices)[np.array(self.faces)]
 
 
-def _add_cube(mesh: _MeshBuilder, cube: MarkerCube, dictionary: str):
+def _add_cube(mesh: Mesh, cube: MarkerCube, dictionary: str):
     """Add the cube: six white faces, and on each calibrated face its marker, one black quad per dark cell."""
     half, m = cube.cube_side_m / 2, cube.marker_side_m
     aruco = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, dictionary))
@@ -248,10 +249,10 @@ def _add_cube(mesh: _MeshBuilder, cube: MarkerCube, dictionary: str):
                                on_face(x0 + step, y1, lift), on_face(x0, y1, lift)], BLACK)
 
 
-def build_mesh(tool: ToolModel, dictionary: str, parts: str) -> _MeshBuilder:
+def build_mesh(tool: ToolModel, dictionary: str, parts: str) -> Mesh:
     """The mesh of the tool, in the tool frame, metres. `dictionary`: the marker family printed on the cube.
     `parts`: "cube" for the marker cube alone, "tool" to add shaft, handle and needle."""
-    mesh = _MeshBuilder()
+    mesh = Mesh()
     _add_cube(mesh, tool.cube, dictionary)
     if parts == "tool":
         if tool.handle is not None:
@@ -265,7 +266,7 @@ def build_mesh(tool: ToolModel, dictionary: str, parts: str) -> _MeshBuilder:
     return mesh
 
 
-def silhouette(mesh: _MeshBuilder, T_cam_tool: np.ndarray, K: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
+def silhouette(mesh: Mesh, T_cam_tool: np.ndarray, K: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
     """(H, W) image mask (255 on the tool) of the mesh at a pose, for an image of `shape` (H, W).
     FoundationPose needs it to register."""
     mask = np.zeros(shape, np.uint8)

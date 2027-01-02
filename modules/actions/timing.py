@@ -26,6 +26,7 @@ The dark tip of the tool looks like a mark, so an interval can close a moment be
 `widen` allows for that: it is applied by whoever uses the intervals, with the width of the tip.
 
 Assumption, as in marks.py: the first frames show the canvas with no hand or tool in front of it.
+The frames that show the finished canvas are looked for (`last_clear_frames`).
 """
 
 from __future__ import annotations
@@ -73,6 +74,30 @@ def front_view(recording, index: int, canvas, homography, size) -> tuple[np.ndar
     depth = np.where(frame.depth_m > 0, frame.depth_m, np.nan)
     return (cv2.warpPerspective(frame.rgb, homography, size, flags=cv2.INTER_AREA),
             height_map(depth, frame.K, (normal, -normal @ origin), homography, size))
+
+
+def last_clear_frames(recording, canvas, config: TimingConfig | None = None,
+                      marks: ActionConfig | None = None) -> list[int]:
+    """The frames that show the finished canvas: the last `ActionConfig.reference_frames` frames of the
+    recording with no hand or tool in front of the canvas (a recording may end with the hand still in view).
+    A hand stays where it is from one frame to the next and depth noise does not, so what counts is the
+    area `above_canvas` finds in a frame and in the frame before it as well. How much of that is still noise
+    is measured on the first frames, which show the clean canvas: a frame is clear if it has no more than
+    the worst of those."""
+    config, marks = config or TimingConfig(), marks or ActionConfig()
+    n, k, border = len(recording), marks.reference_frames, int(round(marks.border_mm / marks.mm_per_px))
+    homography, size = front_view_homography(canvas, recording.K, marks.mm_per_px)
+    height = lambda i: front_view(recording, i, canvas, homography, size)[1][border:-border, border:-border]
+    low, high = np.nanpercentile(np.stack([height(i) for i in range(k)]), config.clay_percentiles)
+    stays = lambda i: int((above_canvas(height(i), low, high) & above_canvas(height(i - 1), low, high)).sum())
+    noise = max(stays(i) for i in range(1, k))
+    clear = []
+    for i in range(n - 1, k - 1, -1):
+        if stays(i) <= noise:
+            clear.append(i)
+            if len(clear) == k:
+                break
+    return clear[::-1]
 
 
 def change_interval(state: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

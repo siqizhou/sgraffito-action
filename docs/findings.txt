@@ -964,3 +964,29 @@ what it means. Open tasks are in todo.txt.
           positive. Median 1 sigma, recorded / dropped: position 0.23 / 0.56 mm, rotation 0.24 / 0.50 deg (trial1);
           0.23 / 0.57 mm, 0.27 / 0.53 deg (trial2). (The tip is less certain in position, 0.78 mm, because a
           rotation error acts over the 0.18 m from the tool frame to the tip.)
+
+2027-01-02  Trial 3 without tool markers (agent 17)
+  Asked:  run trial3 (no ArUco cube on the tool) through run_pose_pipeline.py and score it against motion capture.
+  Built:  --tool-phrase "white star-shaped object": SAM 3 text masks (modules/pose/tool_masks.py) -> shape of the
+          tool from depth (tool_shape.py) -> FoundationPose -> shape rebuilt once from the tracked views -> tracked
+          again. Motion capture is used for scoring only.
+  Found:  unsmoothed FoundationPose against motion capture, median / 90th percentile, fixed frame offset fitted on
+          half of the recording and scored on the other half (3618 frames; a pose exists in 7167 of 8911):
+          across the image 1.7 / 4.3 mm, along the view 1.4 / 3.9 mm, orientation 2.3 / 8.9 deg.
+          While carving: 1.6 / 3.9 mm, 1.0 / 2.1 mm, 1.7 / 3.0 deg. Smoothed while carving: 1.6 / 3.7 mm,
+          1.0 / 2.0 mm, 1.2 / 1.9 deg. My own recomputation from the saved files (different script): 1.64 / 4.41 mm,
+          1.34 / 3.77 mm, 2.33 / 8.47 deg. Full table: data/agent_results/trial3/eval_mocap.txt.
+          The error across the image grows from 1 to 4 mm toward the right of the canvas (fig_error_over_time.png).
+  Bad:    - the smoother outputs a pose in 1324 frames where the tool is out of view (no FoundationPose pose): about
+            290 mm and 122 deg off, with a reported sigma of 1-2 mm. Those frames must stay empty.
+          - actions: 16 found, 13 real (2-14), 3 spurious; the mount hides the marks, so carving times are loose.
+          - modules/pose/evaluate.py fails on trial3 after 46 min (GTSAM indeterminate system in an out-of-view span).
+          - the tip of the unsmoothed file (align_tip) is 27 mm off along the line direction; the smoother's own tip
+            is 3.7 mm (median) from the motion capture tip along the canvas.
+          - tip sigma too small (agent: 21% of errors within 2 sigma); smoother takes about 40 min here.
+  Not verified (GPU vanished mid-task): the one-command run of stages 3-5 from scratch, a second shape round, the
+          dropped-frame test, that trials 1-2 track identically in stage 5 with the changed foundation_pose.py,
+          a fresh third_party/setup_sam.sh, the mask set mismatch the agent reported (241 vs 215).
+  Checked before commit: trials 1-2 with stages 6-8 recomputed (caches of 1-5 kept): every field of actions.npz and
+          trajectory_smoothed.npz identical to before. Stage 5 of trials 1-2 not re-tracked (no GPU).
+  Shown:  https://claude.ai/artifact/Na2EUm9B3krJuyM8iwPfhY (figures in data/agent_results/trial3/).

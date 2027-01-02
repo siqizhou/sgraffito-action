@@ -3,6 +3,7 @@ data/
 third_party/*
 !third_party/setup_foundationpose.sh
 !third_party/setup_sim.sh
+!third_party/setup_sam.sh
 !third_party/refine_poses.patch
 
 .DS_Store

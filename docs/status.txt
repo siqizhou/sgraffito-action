@@ -1,62 +1,31 @@
 Where things stand. Rewritten whenever something changes; read this first when picking the work up.
 Conclusions are in findings.txt, open tasks and agent briefs in todo.txt.
 
-Last updated: 2027-01-02 03:00 (machine clock)
+Last updated: 2027-01-02 03:40 (machine clock)
 
 GOAL RIGHT NOW
-  Make the tool pose data good enough to train generative policies: one clean estimator, working without the
-  ArUco cube, checked against motion capture on trial3. Build order accepted by the owner (findings.txt, last entry):
-  0 mocap ground truth for trial3 -> 1 fix tracking across frame gaps -> 2 GTSAM smoother -> 3 marker-free path
-  (SAM masks, model of the mount) -> 4 render-and-compare only if needed. In parallel: a simulated replay with two
-  clay models behind one interface (heightfield carve and physics), physics preferred.
+  Make the tool pose data good enough to train generative policies: one clean estimator (FoundationPose + GTSAM
+  smoother, no fusion), working without the ArUco cube, checked against motion capture on trial3.
 
-RUNNING (started 2027-01-02 ~01:00, owner: "for motion capture, i was about to ask you to add this and work on trial 3")
-  16 DONE (findings 2027-01-02, "Motion capture trajectory file"): committed. Original brief was:
-  16 agent "mocap file": motion capture alignment into the repo (new modules/mocap/), writing
-     data/trial3/pose/trajectory_motion_capture.npz (one row per camera frame, same fields as the other trajectory
-     files). Source: data/agent_results/mocap/. Brief in todo.txt, "Agents" item 16.
-  17 agent "trial3 without markers": make data/trial3/recording2_realsense.db3 run through run_pose_pipeline.py with
-     no ArUco cube on the tool (model of the star mount, SAM 3 text masks, FoundationPose registration), scored
-     against the motion capture ground truth. Edits modules/pose/. Brief in todo.txt, item 17.
-  If the session died: both agents are gone; rerun the briefs. Their kept results go to
-  data/agent_results/{mocap_repo,trial3}/. On a report: rerun the check myself, look at the figures, findings,
-  show the owner, commit, push.
-  DONE ~03:00: force/torque measurements are saved when recorded (findings, last entry). Its wiring in
-  modules/pose/run_pose_pipeline.py (stage_force_torque, --force-torque) and modules/pose/rgbd.py (start_s) is
-  UNCOMMITTED, mixed with agent 17's edits in those two files: commit it with agent 17's work.
-  DONE 01:40: actions.npz holds each action's smoothed poses (keys action_NN/<field>); load_actions reads that
-  file alone (findings, last entry).
-  DONE just before: one smoothed file (47df6c5), FoundationPose always runs (83089e3), all replay videos of
-  trials 1-2 rebuilt from the one-estimator trajectory (data/trial{1,2}/pose/replay_{heightfield,physics}.mp4).
-  Older notes below say "Nothing is running": Clean-up round 2 is committed (b3efa3a, e9e32e4, 34be70a) and the rename to "action" is
-  committed (b5332f7), both checked on both trials (values identical) and pushed. data/trial{1,2}/pose/ hold
-  actions.npz and cache/6_actions.pkl. Working copies in /home/siqizhou/second_ssd/cleanup2/ can be deleted.
-  Dates: findings entries marked "2027-01-02" were written the same evening (machine clock 2027-01-01).
-  Scratch root of this session: /tmp/claude-1000/s/590811535916/scratchpad/ (old: .../469672022826/scratchpad/,
-  holds the only Python with matplotlib + OpenCV + SciPy together, agent_mpm/env, used by the physics figures).
-  13 estimate through the dropped frames, tops, sideways jumps: DONE, checked (evaluate.py rerun, identical),
-    shown (https://claude.ai/artifact/3xPQkiUwQqN6ctHZ1BmuUQ), committed and pushed. See findings, last two entries.
-    NOT done from the owner's list: the pixel render as a term inside the estimator (it is the measure only).
-  14 simulated replay in the repo (modules/sim/): DONE, shown (https://claude.ai/artifact/X23N2oSJuNSvimS2F2RWMB),
-    rerun on the new trajectory, committed and pushed. modules/pose/replay.py is gone.
-  12 physics clay model: DONE, in modules/sim/physics_clay.py, default of modules/sim/replay.py; 181 s (trial1),
-    371 s (trial2). Shown: https://claude.ai/artifact/NWdYGMtpGRLgDCx7DMNNEf. Wrong still: end mounds, width, ridges.
-  1 tracker seeding: finished and in the repo (findings.txt).
-  10 code clean-up: DONE and committed (0f9095f), see findings 2027-01-01.
-  15 QUEUED (owner): code clean-up round 2 with several agents once 12-14 are committed; brief in docs/todo.txt.
-  11 canvas comparison as refinement: DONE and committed, see findings 2027-01-01.
-    Next candidates: render the tool into the front view to mask the tip (tightens intervals), tip covariance,
-    3D simulated replay in the repo with the latest trajectory.
-  6 physics clay model: DONE, see findings 2027-01-01 (works, 200x real time, not yet trustworthy;
-    heightfield stays default, physics opt-in). Output in data/agent_results/mpm/.
-  7 SAM 2 vs SAM 3: DONE, see findings 2027-01-01 (equal accuracy with a box or text prompt; use SAM 3 text,
-    no click). Output in data/agent_results/sam/.
-  8 mocap ground truth for trial3: finished (findings.txt); result in data/agent_results/mocap/.
-  Finished: 2 (render-and-compare), 3 (pipeline survey), 4 (simulator survey), 5 (heightfield simulation); all in
-  findings.txt. Scripts of 2 and 5 are copied to data/agent_results/{render,sim}/ (git-ignored, survives a reboot);
-  5's venv with MuJoCo is only in the scratch folder (recreate: venv --system-site-packages from the fpose env,
-  pip install mujoco PyOpenGL glfw).
-  When one reports: write its conclusion to findings.txt, then act on it. If the session died, rerun the brief.
+RUNNING
+  No agents. Background job (started ~03:20): trial3 pipeline rerun so that data/trial3/pose/ is in the current
+  file format; log data/agent_results/trial3/pipeline_rerun_new_format.log; about 40 min (smoother). If it died:
+    $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial3/recording2_realsense.db3 --tool-phrase "white star-shaped object"
+  (stages 1-5 come from the caches, no GPU needed).
+
+DONE THIS SESSION (all in findings.txt, 2027-01-02)
+  One smoothed file; FoundationPose always runs; poses inside actions.npz; force/torque reader and synchronised
+  force/torque per action; minimal fields; agreement utility; 6 x 6 covariances; motion capture module (agent 16);
+  trial3 without markers (agent 17, https://claude.ai/artifact/Na2EUm9B3krJuyM8iwPfhY).
+  Older pages: mocap https://claude.ai/artifact/4SZjFcR3N12vaJaApHsM3u, estimator 3xPQkiUwQqN6ctHZ1BmuUQ,
+  sim replay X23N2oSJuNSvimS2F2RWMB, physics clay NWdYGMtpGRLgDCx7DMNNEf.
+
+OPEN PROBLEMS (trial3, findings last entry)
+  1. Smoother fills out-of-view spans (1324 frames) with poses that are wrong and reported as certain.
+  2. evaluate.py fails on trial3 (same spans). 3. Action detection under the large mount (16 found, 13 real).
+  4. align_tip 27 mm off along the line. 5. Covariances too small. 6. Smoother 40 min.
+  GPU-blocked: one-command trial3 run of stages 3-5, second shape round, dropped-frame test, trials 1-2 stage-5
+  unchanged check, fresh setup_sam.sh.
 
 KNOWN PROBLEM being worked on: the simulated replay misses real contacts (findings.txt, last entries): action
   starts are lost because contact is only allowed inside the late action windows; the surface is not z = 0; the
@@ -70,27 +39,10 @@ WORKING RULE (owner, 2027-01-01): self-optimise towards a clean, reusable pipeli
   tuning. One configuration for every recording; numbers come from the data or from physics; each piece is
   improved against a fixed evaluation built first. Full text in findings.txt.
 
-HALF DONE
-  Nothing half done on the smoother: the GTSAM smoother is in modules/pose/smoother.py and stage 7, checked equal
-    to the agent's result on both trials (findings.txt, last entry). Remaining for it: clean-up (shorten, add
-    evaluate.py), the too-small tip uncertainty, and the upstream tracking fix for the burst actions.
-  3D simulated replay: still outside the repo (data/agent_results/sim/; sim_replay_track.py takes TRACK=<npz>).
-    Videos from the new smoother: data/agent_results/gtsam/sim_replay_trial{1,2}.mp4.
-  Trial3 cannot run through the pipeline yet: no ArUco cube on the tool, no mesh of the star mount. The two
-  recordings share one folder, and the pipeline writes to <recording folder>/pose/, so they would collide.
-
-CODE STATE (branch pose-pipeline; see `git log`: the work below was committed on 2027-01-01, not pushed)
-  modules/actions/alignment.py   new: tip point refitted to the marks; mark positions and distances
-  modules/pose/smoother.py       new: GTSAM factor-graph smoother (pose + velocity per frame, tip, surface tilt,
-                                 carving probability; canvas compared both ways)
-  modules/pose/replay.py         new: side-by-side replay video, real time
-  modules/pose/run_pose_pipeline.py  stage 7: tip refit per estimator, then smoother -> pose/trajectory_smoothed.npz
-  modules/pose/report.py         overlay draws the refitted tip
-  modules/actions/dataset.py, __init__.py   mark_distance_mm field, docstring
-  docs/todo.txt, docs/findings.txt, docs/status.txt, .claude/skills/keep-notes/
-  .gitignore: .claude/ is ignored except .claude/skills/, so the keep-notes skill is tracked (owner agreed)
-  Outside the repo: `ezc3d` and `gtsam` (4.3.0, with pytest, pluggy, iniconfig) were pip-installed into the
-  fpose conda env. setup.sh does not install them yet.
+CODE STATE (branch pose-pipeline, pushed)
+  Everything is committed except docs/idea_development/ (the owner's text; not mine to commit).
+  Envs: third_party/env.sh ($FP_PYTHON), env_sim.sh ($SIM_PYTHON), env_sam.sh (SAM 3, under
+  /home/siqizhou/second_ssd/envs/sgraffito-sam/). matplotlib only in /home/siqizhou/anaconda3/bin/python.
 
 NEXT STEPS
   (2027-01-02: the smoothed trajectory now uses FoundationPose alone, owner decision; findings, last entry.)
@@ -103,13 +55,14 @@ NEXT STEPS
   4. Trial2 held-out frames over 10 mm (6 -> 8) and lower held-out coverage: find the cause.
   5. Code clean-up round 2 (todo item 15, owner asked for it; 12-14 are now committed, so it can start); smoother.py is 454 lines, the carving chain
      can move to its own file.
-  6. Trial3 benchmark against motion capture: needs a model of the mount and masks (SAM 3 text prompt); the old
-     SAM scratch (checkpoints, frames) is at /home/siqizhou/second_ssd/envs/old_scratch/agent_sam.
+  0. FIRST: the trial3 open problems above, starting with 1 (leave unmeasured spans empty).
 
 HOW TO RUN
   cd <repo>; source third_party/env.sh
   $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial1/Recording_1.db3
   $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial2/Recording_2.db3 --calibration-from data/trial1/Recording_1.db3
+  $FP_PYTHON modules/pose/run_pose_pipeline.py data/trial3/recording2_realsense.db3 --tool-phrase "white star-shaped object"
+  $FP_PYTHON modules/mocap/run_mocap.py data/trial3/recording2_realsense.db3 data/trial3/recording2_mc.c3d --body Robotic_Sgrafitto_Prop --sphere-diameter-mm 9.5
   Replay: source third_party/env_sim.sh;
   $SIM_PYTHON modules/sim/replay.py data/trial1/Recording_1.db3 --clay heightfield -> data/trial1/pose/replay_heightfield.mp4
   (without --clay: physics, 5-9 min per recording, cached) -> pose/replay_physics.mp4
@@ -117,16 +70,12 @@ HOW TO RUN
   `nvidiareloadnvm` alias brings it back (needs their password).
 
 WAITING ON THE OWNER
-  - THE GPU HAS VANISHED (nvidia-smi finds no device, noticed by agent 17, 2027-01-02 night): the owner must run
-    `nvidiareloadnvm` (needs their password). Until then agent 17 does only CPU parts; its end-to-end run, the
-    frame-drop test and the trials 1-2 unchanged check wait for the GPU.
-  - Force/torque: how it will be recorded (same ROS 2 recording as the camera or a separate file; sqlite3 or MCAP),
-    whether sensor and camera share a clock, and where the sensor sits on the tool.
-  - main.tex, files list: the items for trajectory_smoothed.npz ("each of the F recorded frames") and
-    trajectory_smoothed_all.npz are outdated since there is one file now; told the owner, not edited.
-  - docs/idea_development/main.tex, data-format appendix: the owner reviews the "Files" part before the loading
-    and fields parts are rewritten. RULE (owner): "my own words are precious dont overwrite" - only agent-written
-    text or placeholders may be replaced there; backups in the scratch folder (main_before_*.tex).
-  - docs/idea_development/ (main.tex and outputs) has uncommitted changes that are not mine; left alone.
+  - THE GPU HAS VANISHED (nvidia-smi finds no device): the owner must run `nvidiareloadnvm` (their password).
+  - Yes/no: `git rm --cached` of the nine tracked LaTeX build files (so .gitignore takes effect).
+  - Force/torque: how it will be recorded (same ROS 2 recording or separate; sqlite3 or MCAP), shared clock,
+    sensor position on the tool; a first test recording.
+  - Fields: restore tip_in_tool_m in actions.npz? trim per-action summary fields and the per-estimator files?
+  - main.tex (RULE: "my own words are precious dont overwrite"; backups in the scratch folder): the line-70
+    sentence now repeats Table 2; footnote wording line 57 and "raw" line 66 were suggestions; bib pages check.
   - Where trial3's two recordings should live (one folder each?).
   - What stalls the recorder every 30 s (needs a look at the recording setup).

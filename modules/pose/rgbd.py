@@ -54,10 +54,15 @@ class RgbdRecording:
         self._pairs = self.bag.pair_indices()
         self._depth_scale = np.float32(self.bag.depth_scale)     # metres per unit of the stored depth
         self._map_x, self._map_y = self._color_lookup()
+        height, width = self.bag.stream_info("color")["height"], self.bag.stream_info("color")["width"]
+        # (H, W) True where a pixel has colour: the colour camera sees a little less to the sides than the depth camera.
+        self.has_colour = ((self._map_x >= 0) & (self._map_x <= width - 1)
+                           & (self._map_y >= 0) & (self._map_y <= height - 1))
         depth_indices = [d for _, d in self._pairs]
         stamps = self.bag.timestamps_ms("depth")
         # (N,) camera time of every paired frame, seconds since the first.
         self.times_s = (stamps[depth_indices] - stamps[depth_indices[0]]) / 1e3
+        self.start_s = stamps[depth_indices[0]] / 1e3            # camera time of the first paired frame, Unix epoch
         # (N,) camera frame counter of every paired frame; gaps mean dropped frames.
         self.frame_numbers = self.bag.frame_numbers("depth")[depth_indices]
 

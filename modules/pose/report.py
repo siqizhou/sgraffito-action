@@ -1,7 +1,7 @@
 """Stage 8 - the pose part of the recording's HTML page.
 
 Draws, on a sample of frames, exactly what each stage believes (canvas frame,
-the cube pose from each estimator, the tip) and collects the tip trajectories
+the tool pose from each estimator, the tip) and collects the tip trajectories
 and stage measurements. `data_parser/visualize.py` owns the page itself.
 """
 
@@ -43,9 +43,9 @@ def _px(points) -> np.ndarray:
     return np.round(points).astype(np.int32)
 
 
-def _draw_frame(frame, canvas, tool, trajectories, estimates) -> np.ndarray:
-    """One annotated image: canvas frame, each estimator's cube and tip, and the tip's recent path.
-    `estimates`: per estimator, (N, 4, 4) tool poses in the camera frame."""
+def _draw_frame(frame, canvas, tool, mesh, trajectories, estimates) -> np.ndarray:
+    """One annotated image: canvas frame, each estimator's tool (its cube, or the box around its mesh) and tip,
+    and the tip's recent path. `estimates`: per estimator, (N, 4, 4) tool poses in the camera frame."""
     image, K, i = frame.rgb.copy(), frame.K, frame.index
     cv2.polylines(image, [_px(canvas.outline_px(K))], True, CANVAS_COLOR, 1, cv2.LINE_AA)
     for label, axis in (("x", [0.06, 0, 0]), ("y", [0, 0.06, 0])):
@@ -53,8 +53,11 @@ def _draw_frame(frame, canvas, tool, trajectories, estimates) -> np.ndarray:
         cv2.arrowedLine(image, tuple(a), tuple(b), CANVAS_COLOR, 2, cv2.LINE_AA, tipLength=0.25)
         cv2.putText(image, label, tuple(b + [6, -6]), cv2.FONT_HERSHEY_SIMPLEX, 0.6, CANVAS_COLOR, 2, cv2.LINE_AA)
 
-    half = tool.cube.cube_side_m / 2
-    corners = np.array([[x, y, z] for x in (-half, half) for y in (-half, half) for z in (-half, half)])
+    if tool.cube:
+        low, high = np.full(3, -tool.cube.cube_side_m / 2), np.full(3, tool.cube.cube_side_m / 2)
+    else:
+        low, high = np.min(mesh.vertices, 0), np.max(mesh.vertices, 0)
+    corners = np.array([[x, y, z] for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])])
     edges = [(a, b) for a in range(8) for b in range(a + 1, 8) if np.sum(corners[a] != corners[b]) == 1]
     for name, T_cam_tool in estimates.items():
         color, trajectory = COLORS[name], trajectories[name]
@@ -155,7 +158,7 @@ def pose_section(recording, canvas, tool, faces, estimates, trajectories, fp_res
     n = len(recording)
     images = []
     for index in picks:
-        image = _draw_frame(recording.frame(int(index)), canvas, tool, trajectories, estimates)
+        image = _draw_frame(recording.frame(int(index)), canvas, tool, mesh, trajectories, estimates)
         height = round(IMAGE_WIDTH * image.shape[0] / image.shape[1])
         images.append(_jpeg(cv2.resize(image, (IMAGE_WIDTH, height), interpolation=cv2.INTER_AREA)))
 
@@ -187,9 +190,9 @@ def pose_section(recording, canvas, tool, faces, estimates, trajectories, fp_res
                    "surfaceRms": round(canvas.surface_rms_m * 1e3, 2),
                    "markerStep": round(canvas.marker_step_m * 1e3, 1),
                    "cameraMotion": round(canvas.camera_motion_px, 2)},
-        "cube": {"marker": round(cube.marker_side_m * 1e3, 2), "side": round(cube.cube_side_m * 1e3, 2),
-                 "reprojection": round(cube.reprojection_px, 2),
-                 "poseFrames": int((faces > 0).sum()), "multiFaceFrames": int((faces >= 2).sum())},
+        "cube": cube and {"marker": round(cube.marker_side_m * 1e3, 2), "side": round(cube.cube_side_m * 1e3, 2),
+                          "reprojection": round(cube.reprojection_px, 2),
+                          "poseFrames": int((faces > 0).sum()), "multiFaceFrames": int((faces >= 2).sum())},
         "tip": {"length": round(float(np.linalg.norm(tool.tip)) * 1e3, 1),
                 "contactFrames": cal.contact_frames, "frames": cal.frames,
                 "rms": round(cal.residual_rms_m * 1e3, 2), "splitHalf": round(cal.split_half_gap_m * 1e3, 1)},

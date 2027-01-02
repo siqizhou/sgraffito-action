@@ -29,7 +29,7 @@ from .marks import ActionResult, front_view_homography
 @dataclass
 class DepthConfig:
     """Settings of the depth measurement."""
-    reference_frames: int = 20   # depth frames combined at each end of the recording
+    reference_frames: int = 20   # depth frames combined for the clean canvas (the first ones)
     marker_disc: float = 0.35    # base plane: depth pixels within this share of a marker's side from its centre
     beside_mm: tuple[float, float] = (3.0, 8.0)  # "the clay next to an action": this far from its mark pixels
     smooth_mm: float = 1.0       # blur applied to the saved height maps
@@ -81,13 +81,15 @@ def _median(values: np.ndarray) -> float:
     return float(np.median(values)) if values.size else np.nan
 
 
-def measure_depth(recording, canvas, actions: ActionResult, config: DepthConfig | None = None) -> ActionDepth:
-    """Height maps of the clean and the finished canvas, and each action's cut depth (see the module docstring)."""
+def measure_depth(recording, canvas, actions: ActionResult, finished: list[int],
+                  config: DepthConfig | None = None) -> ActionDepth:
+    """Height maps of the clean and the finished canvas, and each action's cut depth (see the module docstring).
+    `finished`: the frames that show the finished canvas (`timing.last_clear_frames`)."""
     config = config or DepthConfig()
-    n, K, k = len(recording), recording.K, config.reference_frames
+    K, k = recording.K, config.reference_frames
     mm_per_px = canvas.width_m * 1e3 / actions.mark_mask.shape[1]
     homography, size = front_view_homography(canvas, K, mm_per_px, actions.mark_mask.shape[::-1])
-    depth_clean, depth_finished = _median_depth(recording, range(k)), _median_depth(recording, range(n - k, n))
+    depth_clean, depth_finished = _median_depth(recording, range(k)), _median_depth(recording, finished)
     plane = base_plane(canvas, depth_finished, K, config.marker_disc)
     clean = height_map(depth_clean, K, plane, homography, size)
     finished = height_map(depth_finished, K, plane, homography, size)

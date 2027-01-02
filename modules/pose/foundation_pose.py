@@ -21,7 +21,8 @@ and the result the score network ranks highest is kept.
 
 A registration (a search over all orientations, some hundred times slower) is
 needed only to start, and again after the track is lost. Lost means the depth
-sensor sees past the place where the tool is said to be.
+sensor sees past the place where the tool is said to be, or, in a frame that has
+a mask of the tool, that most of the tool is said to be outside that mask.
 
 Poses are tool frame -> camera, like every other stage.
 Run inside the environment made by third_party/setup_foundationpose.sh.
@@ -103,7 +104,7 @@ class FoundationPoseTracker:
         self._estimator = Estimator(options, runtime)
 
         # The mesh's bounding sphere, in the tool frame.
-        vertices = np.asarray(trimesh.load(mesh_path, process=False).vertices)
+        self._vertices = vertices = np.asarray(trimesh.load(mesh_path, process=False).vertices)
         self._centre = (vertices.min(0) + vertices.max(0)) / 2
         self._radius = float(np.linalg.norm(vertices - self._centre, axis=1).max())
         # The networks look at a square window this far to each side of the pose. A start
@@ -125,7 +126,8 @@ class FoundationPoseTracker:
             marker_poses: dict[int, np.ndarray] | None = None, progress=None) -> TrackResult:
         """Track the tool through `frames`.
 
-        `masks`: frame index -> tool mask, wherever one is available (needed to register).
+        `masks`: frame index -> tool mask, wherever one is available (needed to register, and used
+        to check the track: see `_off_mask`).
         `marker_poses`: frame index -> pose from fiducials, offered as one more start.
         Leave it out for a tool without fiducials."""
         marker_poses = marker_poses or {}
@@ -133,26 +135,32 @@ class FoundationPoseTracker:
         start, score = np.full(n_frames, -1), np.full(n_frames, np.nan)
         track_s, register_s = [], []
         recent = []                                            # (time, pose) of the last tracked frames, newest last
+        checked = 0                                            # first frame since the track was last checked on a mask
         for frame in frames:
             i = frame.index
-            if not recent:
-                if i not in masks:
-                    continue                                   # nothing to track yet: wait for a frame with a mask
-                result = self._estimator.register(self._frame(frame, masks[i]))
-                pose, start[i], score[i] = np.asarray(result.pose, float), 0, result.score
-                register_s.append(result.elapsed_s)
-            else:
+            if recent:
                 kinds, candidates = self._starts(recent, frame.time_s, marker_poses.get(i))
                 refined, scores, elapsed = self._estimator.refine_poses(
                     self._frame(frame), np.stack(candidates), n_refine=self.config.refine_iterations_track)
                 best = int(np.argmax(scores))
                 pose, start[i], score[i] = refined[best], STARTS.index(kinds[best]), scores[best]
                 track_s.append(elapsed)
+                if i in masks and self._off_mask(pose, frame.K, masks[i]):
+                    # Lost since the last check: those poses go, and the tool is registered again right here.
+                    recent, poses[checked:i], start[checked:i], score[checked:i] = [], np.nan, -1, np.nan
+            if not recent:
+                if i not in masks:
+                    continue                                   # nothing to track yet: wait for a frame with a mask
+                result = self._estimator.register(self._frame(frame, masks[i]))
+                pose, start[i], score[i] = np.asarray(result.pose, float), 0, result.score
+                register_s.append(result.elapsed_s)
             if self._seen_through(pose, frame):
                 recent, start[i], score[i] = [], -1, np.nan    # lost: register again at the next frame with a mask
             else:
                 poses[i] = pose
                 recent = (recent + [(frame.time_s, pose)])[-2:]
+            if i in masks:
+                checked = i + 1
             if progress:
                 progress(i)
         return TrackResult(poses, start == 0, float(np.median(track_s)) if track_s else float("nan"),
@@ -168,6 +176,13 @@ class FoundationPoseTracker:
             return kinds + ["marker"], poses + [marker_pose]
         shifted = [geo.make_pose(previous[:3, :3], previous[:3, 3] + shift) for shift in self._shifts]
         return kinds + ["shifted"] * len(shifted), poses + shifted
+
+    def _off_mask(self, pose: np.ndarray, K: np.ndarray, mask: np.ndarray) -> bool:
+        """True if the tool cannot be where `pose` puts it because its mask is elsewhere: more than half
+        of the mesh's corners fall outside the mask."""
+        pixels = np.round(geo.project(self._vertices, K, pose)).astype(int)
+        inside = (pixels >= 0).all(1) & (pixels < mask.shape[::-1]).all(1)
+        return (mask[pixels[inside, 1], pixels[inside, 0]] > 0).sum() < len(pixels) / 2
 
     def _seen_through(self, pose: np.ndarray, frame) -> bool:
         """True if the tool cannot be where `pose` puts it: the depth sensor, looking at the

@@ -14,8 +14,9 @@ Steps:
     3 onset         per mark pixel, the first frame where it looks like a mark
     4 actions       the time intervals in which the mark level climbs
 
-Assumptions: the camera does not move, and the first and last frames show the
-canvas with no hand or tool in front of it. Actions are told apart by the
+Assumptions: the camera does not move, and the first frames show the canvas with
+no hand or tool in front of it. The frames that show the finished canvas are
+given (`timing.last_clear_frames` finds them). Actions are told apart by the
 pause between them, not by their shape, so they may cross or touch.
 """
 
@@ -33,7 +34,7 @@ from pose import geometry as geo
 class ActionConfig:
     """Settings of the action detector."""
     mm_per_px: float = 1.0
-    reference_frames: int = 20     # frames averaged at each end of the recording (clean / finished canvas)
+    reference_frames: int = 20     # frames averaged for the clean canvas (the first ones) and the finished canvas
     surround_mm: float = 8.0       # a mark is darker than the clay within about this distance
     mark_sigmas: float = 5.0       # mark pixel: darkening above this many times the image noise
     timing_sigmas: float = 10.0    # only these clearly marked pixels are used for timing
@@ -133,13 +134,14 @@ def _smooth(rgb: np.ndarray) -> np.ndarray:
     return cv2.GaussianBlur(rgb.astype(np.float32), (0, 0), 3)
 
 
-def detect_actions(recording, canvas, config: ActionConfig | None = None) -> ActionResult:
-    """All actions of a recording (steps 1-4 of the module docstring)."""
+def detect_actions(recording, canvas, finished: list[int], config: ActionConfig | None = None) -> ActionResult:
+    """All actions of a recording (steps 1-4 of the module docstring). `finished`: the frames that show
+    the finished canvas."""
     config = config or ActionConfig()
-    return actions_from_onsets(mark_onsets(recording, canvas, config), recording.times_s, config)
+    return actions_from_onsets(mark_onsets(recording, canvas, finished, config), recording.times_s, config)
 
 
-def mark_onsets(recording, canvas, config: ActionConfig) -> MarkOnsets:
+def mark_onsets(recording, canvas, finished: list[int], config: ActionConfig) -> MarkOnsets:
     """Steps 1-3: the mark pixels, and the frame in which each clearly marked one appeared."""
     n = len(recording)
     H, size = front_view_homography(canvas, recording.K, config.mm_per_px)
@@ -151,7 +153,7 @@ def mark_onsets(recording, canvas, config: ActionConfig) -> MarkOnsets:
     k = config.reference_frames
     clean_views = [view(i) for i in range(k)]
     clean = np.mean([darkness(v) for v in clean_views], 0)
-    finished_views = [view(i) for i in range(n - k, n)]
+    finished_views = [view(i) for i in finished]
     finished = np.mean([darkness(v) for v in finished_views], 0)
     finished_color = _smooth(np.mean(finished_views, 0))
     gain = finished - clean

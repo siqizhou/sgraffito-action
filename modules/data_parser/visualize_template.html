@@ -722,7 +722,7 @@
   slider.max = V.length - 1;
   $('viewer-sub').textContent = V.length + ' of ' + num(PT.length) + ' paired frames, evenly spaced through the recording.';
   $('caption-image').textContent = P
-    ? 'Each estimator draws the cube it found, a line to the tip, a circle on the tip and the tip\'s recent path. White is the canvas frame.'
+    ? 'Each estimator draws the tool it found (its cube, or the box around its mesh), a line to the tip, a circle on the tip and the tip\'s recent path. White is the canvas frame.'
     : 'Color stream.';
   $('ramp').style.background = 'linear-gradient(to right,' + D.depth.ramp.join(',') + ')';
   $('ramp-lo').textContent = 'Depth ' + D.depth.lo.toFixed(1) + ' m';
@@ -734,7 +734,7 @@
     $('frame').src = 'data:image/jpeg;base64,' + f[view];
     if (P && view === 'image') {
       var faces = P.faces[f.i];
-      parts.push(faces + ' cube face' + (faces === 1 ? '' : 's') + ' seen');
+      if (P.cube) parts.push(faces + ' cube face' + (faces === 1 ? '' : 's') + ' seen');
       NAMES.forEach(function (n) {
         var s = S[n];
         parts.push(s.label + ': ' + (s.x[f.i] == null ? 'no pose' :
@@ -776,13 +776,13 @@
     var notes = [
       'Depth on the clay is the weakest input: the fitted surface has ' + P.canvas.surfaceRms +
         ' mm rms of roughness and sensor noise, so tip height (z) and the touching flag are only good to a few millimetres.',
-      'The tip sits ' + P.tip.length + ' mm from a ' + P.cube.side + ' mm cube, so one degree of cube rotation error moves the tip about ' +
-        (P.tip.length * Math.PI / 180).toFixed(1) + ' mm. That lever arm is why the tip jitters more than the cube does.',
+      'The tip sits ' + P.tip.length + ' mm from the tracked part of the tool, so one degree of rotation error moves the tip about ' +
+        (P.tip.length * Math.PI / 180).toFixed(1) + ' mm. That lever arm is why the tip jitters more than the tracked part does.',
       'Tip calibration is well determined along the tool but weak sideways: the first and second half of the recording place it ' +
-        P.tip.splitHalf + ' mm apart. Check the tip circle against the needle in the viewer.',
-      num(P.frames - P.cube.poseFrames) + ' of ' + num(P.frames) + ' frames have no marker pose (cube hidden or out of view), and ' +
-        num(P.cube.poseFrames - P.cube.multiFaceFrames) + ' rely on a single cube face, where orientation is least reliable.'
+        P.tip.splitHalf + ' mm apart. Check the tip circle against the needle in the viewer.'
     ];
+    if (P.cube) notes.push(num(P.frames - P.cube.poseFrames) + ' of ' + num(P.frames) + ' frames have no marker pose (cube hidden or out of view), and ' +
+        num(P.cube.poseFrames - P.cube.multiFaceFrames) + ' rely on a single cube face, where orientation is least reliable.');
     if (P.disagreement) {
       var d = P.disagreement.filter(function (v) { return v != null; }).sort(function (a, b) { return a - b; });
       notes.push('The two estimators place the tip a median of ' + d[Math.floor(d.length / 2)].toFixed(1) + ' mm apart (90% of frames within ' +
@@ -800,19 +800,21 @@
         ['Surface roughness + noise', P.canvas.surfaceRms + ' mm rms'],
         ['Markers behind clay', P.canvas.markerStep + ' mm'],
         ['Camera motion', P.canvas.cameraMotion + ' px']]],
-      ['2 · Marker cube', 'Cube on the tool: marker size from depth, cube size from the faces fitting together.', [
+      P.cube ? ['2 · Marker cube', 'Cube on the tool: marker size from depth, cube size from the faces fitting together.', [
         ['Marker side', P.cube.marker + ' mm'],
         ['Cube side', P.cube.side + ' mm'],
         ['Corner fit', P.cube.reprojection + ' px'],
         ['Frames with a pose', num(P.cube.poseFrames) + ' / ' + num(P.frames)],
-        ['…with 2+ faces', num(P.cube.multiFaceFrames)]]],
+        ['…with 2+ faces', num(P.cube.multiFaceFrames)]]] :
+      ['2 · Tool without markers', 'The tool is outlined in the image from a phrase (SAM 3); its mesh is made from the depth camera.', [
+        ['Mesh', num(FP.meshTriangles) + ' triangles']]],
       ['3 · Tip calibration', 'Tip position on the tool, from frames where the tip rests on the canvas.', [
-        ['Tip from cube centre', P.tip.length + ' mm'],
+        ['Tip from the tool frame\'s origin', P.tip.length + ' mm'],
         ['Contact frames used', num(P.tip.contactFrames) + ' / ' + num(P.tip.frames)],
         ['Height spread in contact', P.tip.rms + ' mm rms'],
         ['First vs second half', P.tip.splitHalf + ' mm apart']]]
     ];
-    if (FP) stages.push(['4 · FoundationPose', 'Register once on a marker-derived mask, then track; re-register on drift.', [
+    if (FP) stages.push(['4 · FoundationPose', 'Register once on a mask of the tool, then track; register again when the track is lost.', [
       ['Frames tracked', num(FP.frames) + ' / ' + num(P.frames)],
       ['Registrations', String(FP.registrations)],
       ['Mesh', num(FP.meshTriangles) + ' triangles']]]);

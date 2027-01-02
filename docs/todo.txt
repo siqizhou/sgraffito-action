@@ -250,3 +250,11 @@ From clean-up round 2 (proposals, not done)
 
 [x] force/torque measurements saved when recorded (owner, 2027-01-02): done, findings 2027-01-02
 [] force/torque: check the time alignment with the camera on the first real recording; MCAP if the owner records that
+
+# 2027-01-02 03:40  Agents 16 and 17 FINISHED (findings.txt). Follow-ups from trial3, in order:
+[ ] Smoother: no pose (and no covariance) in spans without a measurement (tool out of view); then evaluate.py on trial3
+[ ] Action detection when the mount hides the marks (16 found, 13 real)
+[ ] align_tip on trial3: 27 mm off along the line direction
+[ ] Covariances too small (21% within 2 sigma on trial3); smoother run time (40 min on 8911 frames)
+[ ] With the GPU back: one-command trial3 run from scratch, second shape round, dropped-frame test, trials 1-2
+    stage-5 unchanged check, fresh third_party/setup_sam.sh, mask set mismatch (241 vs 215)
