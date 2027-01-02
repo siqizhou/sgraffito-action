@@ -1224,3 +1224,11 @@ what it means. Open tasks are in todo.txt.
           What separates the two: carving frames just before the mark appears. Small marks of trial 2: 49-67; small pieces of trial 3: 0,
           except one with 8. So "an action is a mark that the tip carved" can replace the pixel limit; to be evaluated.
   Open:   no real recording of dots.
+
+2027-01-02  Regression check of the day's changes (owner asked): nothing that existed before is changed on trials 1 and 2
+  Found:  the committed code, run from a clean copy with stages 6 to 8 recomputed from the recordings (stages 0-5 from cache, GPU down):
+          every field of actions.npz, trajectory_smoothed, trajectory_foundation_pose and trajectory_markers is bit-identical to the
+          saved files (162 fields in trial 1, 174 in trial 2), and so are the detected actions. Trial 3: only the last step was recomputed
+          on the saved trajectory: 107 of 8920 frames change, all in the spurious fragments 12 and 15. Saved files of all trials untouched.
+          main.tex: no comment lost; only the Section 1.4 paragraph and the action_index row of the appendix were replaced.
+  Script: data/agent_results/dots/verify.py.
