@@ -70,8 +70,8 @@ pose/trajectory_smoothed.npz      the one to use: one estimator, smooth motion a
                                   position in m, each in its own frame); NaN before the first and after the last pose measurement.
                                   Once: `tip_in_tool_m`
 pose/actions.npz                  per action (entry i is action i + 1, in drawing order): footprint on the canvas
-                                  (`footprint_centre_mm`, `footprint_box_mm`), `depth_mm` (z of the groove
-                                  relative to the clay beside it, negative = below),
+                                  (`footprint_centre_mm`, `footprint_box_mm`), `depth_mm` (how far the groove is
+                                  below the clay beside it, positive = below; not usable yet),
                                   each action's part of the smoothed trajectory under
                                   the keys `action_<index>/<field>` (e.g. `action_03/T_canvas_tip`), so this
                                   one file has everything needed to learn from; with a force/torque sensor

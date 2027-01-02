@@ -12,11 +12,11 @@ In pipeline order:
 """
 
 from .agreement import AgreementConfig, ActionAgreement, estimator_agreement
-from .alignment import align_tip, mark_distance
+from .alignment import align_tip, carving_frames, mark_distance
 from .depth import DepthConfig, ActionDepth, measure_depth
 from .marks import Action, ActionConfig, ActionResult, detect_actions, map_mm_per_px, mark_points
 from .timing import CarvingTimes, TimingConfig, carving_times, last_clear_frames, widen
 
 __all__ = ["AgreementConfig", "CarvingTimes", "DepthConfig", "Action", "ActionAgreement", "ActionConfig",
            "ActionDepth", "ActionResult", "TimingConfig", "align_tip", "carving_times", "detect_actions",
-           "estimator_agreement", "last_clear_frames", "map_mm_per_px", "mark_distance", "mark_points", "measure_depth", "widen"]
+           "carving_frames", "estimator_agreement", "last_clear_frames", "map_mm_per_px", "mark_distance", "mark_points", "measure_depth", "widen"]

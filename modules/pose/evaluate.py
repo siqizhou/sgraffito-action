@@ -71,8 +71,9 @@ def load(recording_path: str) -> dict:
     smoothed = np.load(pose / "trajectory_smoothed.npz")
     names = ["foundation_pose"]                       # the one estimator the smoothed trajectory is built from
     tracks = {name: np.load(pose / f"trajectory_{name}.npz") for name in names}
-    times, action_id, recorded = smoothed["time_s"], smoothed["action_index"], smoothed["frame_index"] >= 0
+    times, recorded = smoothed["time_s"], smoothed["frame_index"] >= 0
     actions, canvas, carved = cache.load("6_actions")[0], cache.load("2_canvas"), cache.load("6_carving_times")
+    action_id = on_timeline(actions.action_id, recorded, 0)      # the detector's windows, as the smoother is given
     marks = mark_points(actions, canvas)
     grooves, groove_sigma = mark_lines(marks)
     width_mm = np.sqrt(12) * groove_sigma * 1e3           # of the marks, so of the plate that carved them

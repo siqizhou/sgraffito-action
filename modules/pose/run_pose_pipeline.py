@@ -69,7 +69,7 @@ from pose.tool_masks import frames_every, text_masks  # noqa: E402
 from pose.tool_model import ToolModel, build_mesh, calibrate_tip, measure_handle, silhouette  # noqa: E402
 from pose.tool_shape import MESH_ROUNDS, first_pose, stillest_view, tool_mesh, view  # noqa: E402
 from pose.trajectory import at_frames, build_trajectory, camera_timeline, on_timeline, smoothed_arrays  # noqa: E402
-from actions import (align_tip, carving_times, detect_actions, estimator_agreement, last_clear_frames,  # noqa: E402
+from actions import (align_tip, carving_frames, carving_times, detect_actions, estimator_agreement, last_clear_frames,  # noqa: E402
                      map_mm_per_px, mark_distance, mark_points, measure_depth)
 from actions.dataset import PER_FRAME  # noqa: E402
 
@@ -299,6 +299,8 @@ def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: 
     name = "foundation_pose"
     smoothed = smooth(times, {name: on_timeline(trajectories[name].T_canvas_tool, recorded)},
                       action_id, marks, carved.interval_s, tool.tip)
+    # The detector's windows start late (the hand hides a new mark): extended over the frames that carve the mark.
+    action_id = carving_frames(action_id, smoothed.tip_m, smoothed.contact > 0.5, marks)
     per_frame, once = smoothed_arrays(smoothed, times, numbers, recorded, action_id)
     # One row per camera frame, dropped ones included (`frame_index` -1). Every other file of the pipeline has
     # one row per recorded frame: `frame_index` is that row, and actions.npz has each action's rows in this file.
@@ -346,8 +348,7 @@ def stage_actions_file(recording, canvas, trajectories, smoothed, wrenches, acti
     found = actions.actions
     tips = [trajectory.tip for trajectory in trajectories.values()]
     agreement = estimator_agreement(actions, tips[0], tips[-1]) if len(tips) == 2 else None
-    row = np.flatnonzero(camera_timeline(recording.times_s, recording.frame_numbers)[2])  # of a recorded frame
-    rows = {s.index: slice(row[s.start_frame], row[s.end_frame] + 1) for s in found}
+    rows = {s.index: np.flatnonzero(smoothed["action_index"] == s.index) for s in found}   # in the smoothed file
     during = {}                                   # per action: force and torque, one row per pose
     for field in ("force_N", "torque_Nm") if wrenches else ():
         synced = at_frames(wrenches["time_s"], wrenches[field], smoothed["time_s"])

@@ -42,6 +42,33 @@ class TipAlignment:
     frames: int                    # action frames the fit used
 
 
+def carving_frames(action_id: np.ndarray, tip: np.ndarray, carving: np.ndarray,
+                   marks: dict[int, np.ndarray]) -> np.ndarray:
+    """Per frame, the action being carved: the action detector's windows (`action_id`, 0 = none), each extended
+    before and after over the frames in which the tip is carving that action's mark.
+    The detector dates an action by when its mark is seen appearing, and the hand and the tool hide the mark
+    at first, so its windows start late. The estimated tip is not hidden: a frame belongs to an action if the
+    tip is carving (`carving`, (N,) bool) and the mark nearest to the tip is that action's, in an unbroken run
+    that reaches the action's window. Frames inside another action's window stay with that action.
+    `tip`: (N, 3) metres, canvas frame; `marks`: per action, its mark pixels in millimetres."""
+    indices = [index for index, points in marks.items() if len(points)]
+    if not indices:
+        return action_id.copy()
+    owner = np.concatenate([np.full(len(marks[index]), index) for index in indices])
+    under_tip = np.zeros(len(tip), int)                       # the action whose mark is under a carving tip
+    frames = np.nonzero(carving & np.isfinite(tip[:, 0]))[0]
+    under_tip[frames] = owner[cKDTree(np.concatenate([marks[index] for index in indices])).query(tip[frames, :2] * 1e3)[1]]
+    extended = action_id.copy()
+    for index in indices:
+        window = np.nonzero(action_id == index)[0]
+        for k, step in ((window[0], -1), (window[-1], 1)) if len(window) else ():
+            k += step
+            while 0 <= k < len(tip) and action_id[k] == 0 and under_tip[k] == index:
+                extended[k] = index
+                k += step
+    return extended
+
+
 def mark_distance(tip: np.ndarray, action_id: np.ndarray, marks: dict[int, np.ndarray]) -> np.ndarray:
     """Per frame: distance along the canvas from the tip to the marks of the action
     being drawn, millimetres. NaN between actions and where there is no tip.

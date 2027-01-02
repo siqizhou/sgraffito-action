@@ -1,0 +1,22 @@
+\begin{figure}[!ht]
+\centering
+% the class sets belowskip=-10pt for every caption; for the sub-captions that would pull the main caption over them
+\captionsetup[subfigure]{aboveskip=3pt, belowskip=4pt}
+\begin{subfigure}[t]{0.49\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/canvas_fields.png}
+    \caption{The mark of one action on the canvas.}
+    \label{fig:data_format_canvas}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/tool_frames.png}
+    \caption{The frames of the tool in one camera frame.}
+    \label{fig:data_format_tool}
+\end{subfigure}
+\caption{The fields of \autoref{tab:atomic_action} and \autoref{tab:trajectory_smoothed}, drawn for action~11 of trial~1.
+\textbf{(a)}~The front view \texttt{canvas\_after\_rgb} of the action (the canvas with this action and the ten before it), shown with $+y$ up. The rulers are the $x$ and $y$ axes of the canvas frame $\mathcal{F}_\text{0}$ in millimetres; its origin is the centre of the bottom-left board marker and $z$ (the circle at the origin) points out of the clay, towards the reader. The box below the action is an enlarged view of it. \texttt{footprint} (white outline) is the set of pixels that the action carved; the thin outlines are the footprints of the earlier actions. \texttt{footprint\_box\_mm} (dashed yellow rectangle) is the bounding box of the footprint and \texttt{footprint\_centre\_mm} (yellow cross) its centre. The blue line is the path of the TCP, one dot per camera frame: the position $(x, y)$ in \texttt{T\_canvas\_tip}; its last dots leave the footprint where the tool is lifted off the clay.
+\textbf{(b)}~One camera frame of the recording during the same action, cropped, with the part around the tool enlarged in the box. The dotted rectangle is the area of the canvas that the front view in (a) covers, and $\mathcal{F}_\text{0}$ is drawn at its origin. In the three frames $x$ is red, $y$ green and $z$ blue. \texttt{T\_canvas\_tool} is the pose of the tool body; its frame is that of the tracked 3D model, here the marker cube, with the origin at the centre of the cube. \texttt{T\_canvas\_tip} is the pose of the TCP, with the origin at the tip of the blade. \texttt{tip\_in\_tool\_m} (dashed line) is the position of the tip in the frame of the tool body; the $z$ axis of the TCP continues this line.}
+\label{fig:data_format}
+\end{figure}
