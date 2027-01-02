@@ -278,3 +278,6 @@ From clean-up round 2 (proposals, not done)
 [ ] Try a CAD model of the tracked top part (the star) instead of the mesh reconstructed from the recording (owner's
     suggestion, 2027-01-02): complete geometry, and one tool body frame for all recordings. Needs the CAD file from
     the owner and the GPU; compare with motion capture on trial 3
+
+[ ] Trial 3: the smoother moves the tip 21 mm from its calibrated position (prior: 5 mm per axis). Compare both with the
+    tip from motion capture to see which one is wrong (findings 2027-01-02)

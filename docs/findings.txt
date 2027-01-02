@@ -1161,3 +1161,12 @@ what it means. Open tasks are in todo.txt.
   Means:  the eight shifted starting poses almost never win.
   Open:   whether they can be removed without losing the track (needs a run with the GPU); whether the other starting
           poses end at the same refined pose (their results are not saved).
+
+2027-01-02  How far the smoother moves the tip from its calibrated position (the prior)
+  Found:  calibrated tip p0 -> tip p of the smoother, in the tool body frame, mm: trial 1 [32.9 182.3 1.7] ->
+          [25.9 180.5 -2.5], moved 8.4; trial 2 the same p0 -> [29.1 179.2 -0.8], moved 5.5; trial 3
+          [-10.9 -29.4 157.5] -> [-16.0 -49.8 156.4], moved 21.0, of which 20.4 along y.
+  Means:  the prior's standard deviation is 5 mm per axis, so trial 3 is moved by about 4 standard deviations: the
+          calibrated tip and the other factors disagree there. Trials 1 and 2 are within 1.5.
+  Open:   which of the two is wrong on trial 3, and whether it is related to the 12.6 mm error along the lines against
+          motion capture. Not tested.
