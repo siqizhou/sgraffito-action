@@ -7,21 +7,15 @@ GOAL RIGHT NOW
   Make the tool pose data good enough to train generative policies: one clean estimator (FoundationPose + GTSAM
   smoother, no fusion), working without the ArUco cube, checked against motion capture on trial3.
 
-RUNNING (started 2027-01-02 ~05:30, owner asked for both; briefs in todo.txt, items 18 and 19)
-  18 agent "check appendix A": read-only check of Appendix A of docs/idea_development/main.tex against the code
-     and the saved files of trials 1-3. Changes nothing. Scratch: .../scratchpad/agent_check_appendix/.
-     On its report: verify the items myself, then give the owner the list; edit main.tex only where the text is
-     agent-written or the owner says so (their words are precious), suggestions beside as comments otherwise.
-  19 agent "data format figure": one figure with two subfigures for Appendix A, from real images with
-     annotation: (a) front view of the canvas with F_0 and the fields of one action labelled, (b) a camera frame
-     of the tool with the tool body frame, the TCP frame and tip_in_tool_m. Writes
-     docs/idea_development/figures/{canvas_fields.png,tool_frames.png,data_format_figure.tex} and
-     data/agent_results/data_format_figure/make_figure.py. Does not edit main.tex.
-     On its report: open both images, check the frames sit on the tool, show the owner on a private page, add the
-     \input line to main.tex (an addition, after backing up), commit the figure files, push.
-  If the session died: both agents are gone; rerun from the briefs.
-  data/trial3/pose/ is in the current file format. Current focus (owner): finish main.tex first; the trial3
-  problems below wait.
+RUNNING
+  Background job (started 2027-01-02 ~06:30): trial3 pipeline rerun, so its action rows get the extended windows
+  (findings, "Action rows started late"); log data/agent_results/trial3/pipeline_rerun_action_frames.log; ~40 min.
+  Agents 18 (check of Appendix A) and 19 (data format figure) are finished (findings, last entry).
+  Current focus (owner): finish docs/idea_development/main.tex; the trial3 problems below wait.
+  Open from the appendix check, waiting for the owner's choice: text corrections in main.tex (NaN rows at the ends,
+  load_actions path, caption of Table 1, 399 x 399, centre = median, box = 2-98 percentile, fields of actions.npz
+  not in any table, typos), and a code fix: footprint_centre_mm / footprint_box_mm use 1.0 mm per pixel instead
+  of map_mm_per_px (up to 1.4 mm off). Builds of main.tex from here: latexmk with -outdir AND -auxdir in scratch.
 
 DONE THIS SESSION (all in findings.txt, 2027-01-02)
   One smoothed file; FoundationPose always runs; poses inside actions.npz; force/torque reader and synchronised
