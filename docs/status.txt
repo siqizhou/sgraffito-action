@@ -83,6 +83,9 @@ RUNNING
   main_before_cost.tex in the scratchpad.
   Each factor in the list names the source of its information (owner asked). Backup main_before_sources.tex.
   Factor (iii): one sentence on what a prior is (owner: yes). Backup main_before_prior.tex.
+  Tool-Canvas Simulation: references for MuJoCo, the material point method (MLS-MPM, Hu et al. 2018) and Warp (owner
+  asked); reference.bib entries taken from the DOI records and Warp's CITATION.cff. Backups main_before_sim_refs.tex,
+  reference_before_sim_refs.bib.
   "Tool-Canvas Simulation" and "Action Segmentation" (owner's new subsubsections under TCP Pose Estimation) are
   written from modules/sim and modules/actions; backup main_before_sim_seg.tex in the scratchpad.
   "TCP Pose Estimation" is written (owner: "then describe there"): tip p estimated in the same smoother, prior from
