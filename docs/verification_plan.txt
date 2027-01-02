@@ -96,6 +96,9 @@ STEP 1  FIVE INDEPENDENT CHECKERS (in parallel; they do not see each other's wor
               that cites it? Statements about other methods without a citation?
             - every file, function and option named in the document exists under that name (103 \texttt items)
 
+  G  (added by the owner 2027-01-02) Main files in modules/ that the document does not discuss yet: every file, who uses it, where the document
+     covers it, what is missing and where it belongs, with a draft; helpers and unused code apart. Started 11:33.
+
 STEP 2  CHALLENGE (agent F, new, after all five)
   F  gets the frozen document, the statements and the five verdict files. (1) For every WRONG and IMPRECISE: try to refute it from the code,
      with its own script, not the checker's. Result: UPHELD, REFUTED or UNCERTAIN. (2) Recheck at least 20 statements marked correct, drawn
