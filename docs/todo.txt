@@ -281,3 +281,16 @@ From clean-up round 2 (proposals, not done)
 
 [ ] Trial 3: the smoother moves the tip 21 mm from its calibrated position (prior: 5 mm per axis). Compare both with the
     tip from motion capture to see which one is wrong (findings 2027-01-02)
+
+# Animation of the clay simulation in main.tex (owner, 2027-01-02; paused until the GPU is back)
+[] first line of trial 1, 9.1-14.6 s, real time, 15 frames per second; left: camera close-up with the marker cube and the
+   estimated tool drawn on it (yellow line; owner), right: the simulation. Everything is in data/agent_results/clay_animation/
+   (git-ignored): render.py makes the frames, package.sh the PDF for the LaTeX package `animate` and a GIF. render.py reads
+   carved_*.pkl, which simulate_cpu.py writes (slow); with the GPU, run modules/sim/replay.py on trial 1 and let
+   render.py read its cache instead (not written yet). The look is settled with the height map: heightfield_preview/
+   (83 frames, PDF 2.1 MB, GIF 5.4 MB). An animated PDF plays only in viewers with JavaScript (e.g., Adobe Acrobat).
+
+# Agent 22: figure that illustrates the action segmentation (owner, 2027-01-02)
+[] one figure for the section Action Segmentation, trial 1: footprints by action; mark pixels appeared over time with the
+   intervals; enlarged actions 4 and 5 (growth rate against 40 px/s, carving probability against 0.5, interval from the
+   marks against the final one); camera close-ups. Real data only. Writes only its folder and the one image.
