@@ -917,3 +917,13 @@ what it means. Open tasks are in todo.txt.
   Open:   the coarse search keeps hand-chosen schedules; tip uncertainty (~1.5 mm) not recomputed; the still
           recording cannot be processed alone any more; run_mocap.py imports stage_canvas from
           run_pose_pipeline.py (breaks if that import breaks); data/trial3/pose/ is shared by both recordings.
+
+2027-01-02  Estimator comparison is a utility, not saved in actions.npz
+  Decided (owner): "drop them from actions.npz and just have util to do the comparison" (tip_distance_mm,
+          tip_distance_max_mm, estimators_disagree: only meaningful with the marker box; without it they were
+          NaN / False, which reads as "agree").
+  Done:   the three fields are gone from actions.npz and from load_actions. The comparison from the saved files:
+              $FP_PYTHON modules/actions/agreement.py data/trial1/pose [foundation_pose markers]
+          or saved_agreement(pose_dir, a, b) in modules/actions/agreement.py. The HTML page still shows it.
+  Checked: both trials rerun: only those three fields are gone from actions.npz, every other field identical; the
+          utility returns exactly the values that used to be saved (both trials); load_actions works (18 / 20).

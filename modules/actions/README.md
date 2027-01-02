@@ -13,10 +13,10 @@ millimetres, poses and tips in metres, times in seconds. Maps are front views of
 | --- | --- | --- |
 | `marks.py` | Front view of the canvas; mark pixels (darker at the end than at the start); when each appeared; the actions (`detect_actions` -> `ActionResult`); mark positions (`mark_points`). | stage 6 |
 | `depth.py` | Height of the canvas above the board, clean and finished; cut depth per action (`measure_depth` -> `ActionDepth`). | stage 6 |
-| `timing.py` | Per mark pixel, when it was carved: last seen clean, first seen marked, with hand and tool masked by depth (`carving_times` -> `CarvingTimes`). | stage 6 |
+| `timing.py` | Per mark pixel, when it was carved: last seen clean, first seen marked, with hand and tool masked by depth (`carving_times` -> `CarvingTimes`). Also the frames that show the finished canvas, with no hand in front of it (`last_clear_frames`). | stage 6 |
 | `alignment.py` | Per estimator, the tip refitted so its path lies on the marks (`align_tip`); distance from a tip path to its marks (`mark_distance`). | stage 7 |
 | `grooves.py` | The centre line of each action's groove (`mark_lines`), cut into pieces with the time each was carved (`pieces`). | the smoother (stage 7), evaluation |
-| `agreement.py` | Per action, how far apart two tip estimates are (`estimator_agreement`). | stage 7, `actions.npz` |
+| `agreement.py` | Per action, how far apart two tip estimates are (`estimator_agreement`; `saved_agreement` and the command line do it from the saved files). | the HTML page, on request |
 | `carved.py` | The canvas a trajectory would carve (`render`) against the canvas the camera saw (`seen`): missed and false contact (`residual`). | evaluation |
 | `dataset.py` | One learning sample per action, read back from `actions.npz` alone (`load_actions`). | training code, the HTML page |
 

@@ -23,8 +23,7 @@ A sample holds:
                                     signal over that frame's interval (interpolated across gaps); in the
                                     sensor's own frame; NaN only before the sensor started or after it stopped
     summary                         index, start_s, end_s, centre_mm, extent_mm, cut_depth_mm, groove_height_mm,
-                                    surface_height_mm, tip_distance_mm, tip_distance_max_mm, estimators_disagree,
-                                    tip_in_tool_m
+                                    surface_height_mm, tip_in_tool_m
 """
 
 from __future__ import annotations
@@ -37,7 +36,7 @@ import numpy as np
 PER_FRAME = ("time_s", "frame_number", "observed", "T_canvas_tool", "T_canvas_tip", "contact_probability",
              "tip_sigma_m")                                                           # of the smoothed trajectory
 PER_ACTION = ("index", "start_frame", "end_frame", "start_s", "end_s", "centre_mm", "extent_mm", "cut_depth_mm",
-              "groove_height_mm", "surface_height_mm", "tip_distance_mm", "tip_distance_max_mm", "estimators_disagree")
+              "groove_height_mm", "surface_height_mm")
 
 
 def canvas_state(clean_rgb: np.ndarray, finished_rgb: np.ndarray, action_map: np.ndarray,

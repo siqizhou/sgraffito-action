@@ -70,7 +70,7 @@ pose/trajectory_smoothed.npz      the one to use: one estimator, smooth motion a
                                   Once: `tip_in_tool_m`
 pose/actions.npz                  per action: time span (`start_frame`..`end_frame` in the recording,
                                   `start_row`..`end_row` in trajectory_smoothed.npz), position, cut depth,
-                                  estimator agreement; each action's part of the smoothed trajectory under
+                                  each action's part of the smoothed trajectory under
                                   the keys `action_<index>/<field>` (e.g. `action_03/T_canvas_tip`), so this
                                   one file has everything needed to learn from; with a force/torque sensor
                                   also its force and torque on the same rows as the poses,
