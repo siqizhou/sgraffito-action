@@ -24,7 +24,7 @@ A sample holds:
                                     row per frame like the poses (same time_s), each the mean of the sensor's
                                     signal over that frame's interval (interpolated across gaps); in the
                                     sensor's own frame; NaN only before the sensor started or after it stopped
-    summary                         action_index, centre_mm, extent_mm, cut_depth_mm, groove_height_mm,
+    summary                         centre_mm, extent_mm, cut_depth_mm, groove_height_mm,
                                     surface_height_mm
 """
 
@@ -37,7 +37,7 @@ import numpy as np
 
 PER_FRAME = ("time_s", "frame_number", "frame_index", "T_canvas_tip", "contact_probability", "tip_pose_cov")                                                           # of the smoothed trajectory
 FORCE_TORQUE = ("force_N", "torque_Nm")                       # of the force/torque sensor, if one was recorded
-PER_ACTION = ("action_index", "centre_mm", "extent_mm", "cut_depth_mm",
+PER_ACTION = ("centre_mm", "extent_mm", "cut_depth_mm",
               "groove_height_mm", "surface_height_mm")
 
 
@@ -55,10 +55,12 @@ def canvas_state(clean_rgb: np.ndarray, finished_rgb: np.ndarray, action_map: np
 
 
 def load_actions(pose_dir: str) -> list[dict]:
-    """Samples for every action, from `pose_dir`/actions.npz alone."""
+    """Samples for every action in drawing order, from `pose_dir`/actions.npz alone: entry i of the list is
+    action i + 1 (the keys "action_<i + 1>/..." of the file, and the value i + 1 of `action_map`)."""
     actions = np.load(Path(pose_dir) / "actions.npz")
     samples = []
-    for i, index in enumerate(actions["action_index"]):
+    for i in range(len(actions["centre_mm"])):
+        index = i + 1
         sample = {name: actions[name][i] for name in PER_ACTION}
         sample.update({name: actions[f"action_{index:02d}/{name}"] for name in PER_FRAME})
         sample.update({name: actions[f"action_{index:02d}/{name}"] for name in FORCE_TORQUE

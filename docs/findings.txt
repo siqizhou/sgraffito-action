@@ -1023,3 +1023,12 @@ what it means. Open tasks are in todo.txt.
           the first Remarks sentence and the start_s line of the loading example (now centre_mm).
   Checked: trials 1-2 rerun: all other fields identical; the agreement utility returns the same values as before.
           trial3's file: the six keys deleted in place.
+
+2027-01-02  action_index removed from actions.npz (it stays, per frame, in the trajectory files)
+  Decided (owner): "load_action itself is a list with data retrived by this index?" - the field repeats the position.
+  Found:  on trials 1-3 action_index was exactly 1..A. Entry i of load_actions' list is action i + 1 (keys
+          action_<i+1>/..., value i + 1 in action_map, action_index i + 1 in trajectory_smoothed.npz).
+  Done:   not written, not returned (15 fields per action); loader, agreement utility and sim/tool_path.py count
+          the actions from centre_mm. Table 1 row removed; its group heading is now "Timing, one row per frame".
+  Checked: trials 1-2 rerun: all other fields identical, loader returns the same poses per action, agreement
+          utility same values, a 2 s heightfield replay runs. trial3's file: key deleted in place.
