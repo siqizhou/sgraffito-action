@@ -247,12 +247,12 @@
   filecolor=blue,  % Color of file links
   pdfview=Fit
 }
-%  \autoref prints "Section" for sections, subsections, subsubsections,
-%  and appendix sections.
+%  \autoref prints "Section" for sections, subsections, and subsubsections.
+%  Appendix sections print "Appendix".
 \renewcommand{\sectionautorefname}{Section}
 \renewcommand{\subsectionautorefname}{Section}
 \renewcommand{\subsubsectionautorefname}{Section}
-\renewcommand{\appendixautorefname}{Section}
+\renewcommand{\appendixautorefname}{Appendix}
 
 %% ---------------------------------------------------------------------
 %% 14. Headers and footers
