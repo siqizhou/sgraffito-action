@@ -275,7 +275,7 @@ def stage_trajectory(recording, canvas, tool, estimates, actions, config, out: P
         alignment = align_tip(T_canvas_tool, action_id, marks, tool.tip)
         trajectory = trajectories[name] = build_trajectory(T_canvas_tool, alignment.tip, recording.times_s,
                                                            recording.frame_numbers, config.tool.contact_band_m)
-        np.savez(out / f"trajectory_{name}.npz", **trajectory.as_arrays(), action=action_id,
+        np.savez(out / f"trajectory_{name}.npz", **trajectory.as_arrays(), action_index=action_id,
                  mark_distance_mm=mark_distance(trajectory.tip, action_id, marks),
                  tip_in_tool_m=alignment.tip, tip_shift_mm=alignment.shift_mm)
         print(f"  {name}: tip in {int(trajectory.valid.sum())}/{len(recording)} frames, "

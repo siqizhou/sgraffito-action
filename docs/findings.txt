@@ -990,3 +990,10 @@ what it means. Open tasks are in todo.txt.
   Checked before commit: trials 1-2 with stages 6-8 recomputed (caches of 1-5 kept): every field of actions.npz and
           trajectory_smoothed.npz identical to before. Stage 5 of trials 1-2 not re-tracked (no GPU).
   Shown:  https://claude.ai/artifact/Na2EUm9B3krJuyM8iwPfhY (figures in data/agent_results/trial3/).
+
+2027-01-02  Per-frame action label renamed to action_index
+  Decided (owner): "call it action_index" - `action` in trajectory_smoothed.npz is the same number as `index` in
+          actions.npz (checked on trials 1-2: equal on every row of every action, 0 elsewhere), so the name says so.
+  Done:   trajectory_smoothed.npz and the per-estimator trajectory files store `action_index` in place of `action`;
+          evaluate.py reads the new name; README and Table 2 of main.tex updated.
+  Checked: trials 1-2 rerun: all fields identical under the new name; evaluate.py on trial1 prints the same numbers.

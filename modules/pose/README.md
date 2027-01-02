@@ -56,7 +56,7 @@ Next to the recording:
 <recording>.html                  the one page: recording overview + pose results
 pose/trajectory_<estimator>.npz   tip position and orientation (`T_canvas_tip`, `tip_quat_xyzw`) and
                                   tool pose in the canvas frame, per frame,
-                                  with `action` = which action is being drawn (0 = none) and
+                                  with `action_index` = `index` of the action being drawn (0 = none) and
                                   `mark_distance_mm` = how far the tip is from that action's marks
 pose/trajectory_smoothed.npz      the one to use: one estimator, smooth motion and the canvas combined
                                   (pose/smoother.py). One row per frame the camera took, also the ones
@@ -64,7 +64,7 @@ pose/trajectory_smoothed.npz      the one to use: one estimator, smooth motion a
                                   motion and the canvas, with a larger uncertainty): the tool also carved
                                   in dropped frames. `frame_index` = row in the files with one row per
                                   recorded frame, -1 for a dropped frame. Per row, nothing that follows from
-                                  another field: `time_s`, `frame_number`, `action`, `T_canvas_tool`,
+                                  another field: `time_s`, `frame_number`, `action_index`, `T_canvas_tool`,
                                   `T_canvas_tip`, `contact_probability`, `tip_pose_cov` and `tool_pose_cov` (6 x 6
                                   uncertainty of `T_canvas_tip` and of `T_canvas_tool`: rotation in rad, then
                                   position in m, each in its own frame); NaN before the first and after the last pose measurement.
