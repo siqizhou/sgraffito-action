@@ -13,6 +13,8 @@ RUNNING
   Agent 22 finished the figure action_segmentation.png (findings); it is Figure 5 of main.tex, in Section 1.4 (owner asked), at
   0.88 of the line width so that the end of the section fits below it. The section also has three details more (owner asked).
   Backups main_before_segmentation_text.tex, main_before_segmentation_figure2.tex in the scratchpad.
+  Dots (owner asked): carving_frames fixed and pushed; Section 1.4 and its note updated in main.tex, NOT committed (backup
+  main_before_dot_fix.tex). Small and fast dots: waiting for the owner's word (todo.txt).
   PAUSED (owner): the animation of the clay simulation for main.tex; a Todo in main.tex marks it. The saved clay
   simulations predate the current trajectory, the GPU is down, and the CPU takes at least 10-15 min per line (estimate).
   How to resume: todo.txt, "Animation of the clay simulation".

@@ -42,8 +42,8 @@ class TipAlignment:
     frames: int                    # action frames the fit used
 
 
-def carving_frames(action_id: np.ndarray, tip: np.ndarray, carving: np.ndarray,
-                   marks: dict[int, np.ndarray]) -> np.ndarray:
+def carving_frames(action_id: np.ndarray, tip: np.ndarray, carving: np.ndarray, marks: dict[int, np.ndarray],
+                   times: np.ndarray, carved_s: dict[int, np.ndarray]) -> np.ndarray:
     """Per frame, the action being carved: the action detector's windows (`action_id`, 0 = none), each moved
     to start at the first and end at the last frame in which the tip is carving that action's mark.
     The detector dates an action by when its mark is seen appearing: the hand and the tool hide the mark at
@@ -51,8 +51,12 @@ def carving_frames(action_id: np.ndarray, tip: np.ndarray, carving: np.ndarray,
     hidden. A frame carves an action if the tip is carving (`carving`, (N,) bool) and the mark nearest to the
     tip is that action's. A window is extended over the unbroken run of such frames before and after it
     (frames inside another action's window stay with that action), then cut back to its first and last such
-    frame. A window without any such frame is kept as the detector gave it.
-    `tip`: (N, 3) metres, canvas frame; `marks`: per action, its mark pixels in millimetres."""
+    frame.
+    A small mark (e.g., a dot) can stay hidden until the tool has left, so that its window holds no such frame.
+    The action then gets the last unbroken run of such frames between the times at which its mark was last seen
+    clean and first seen marked. Without one, its window is kept as the detector gave it.
+    `tip`: (N, 3) metres, canvas frame; `marks`: per action, its mark pixels in millimetres; `times`: (N,)
+    seconds; `carved_s`: per action, (n, 2) those two times for each of its mark pixels (`timing.carving_times`)."""
     indices = [index for index, points in marks.items() if len(points)]
     if not indices:
         return action_id.copy()
@@ -60,7 +64,7 @@ def carving_frames(action_id: np.ndarray, tip: np.ndarray, carving: np.ndarray,
     under_tip = np.zeros(len(tip), int)                       # the action whose mark is under a carving tip
     frames = np.nonzero(carving & np.isfinite(tip[:, 0]))[0]
     under_tip[frames] = owner[cKDTree(np.concatenate([marks[index] for index in indices])).query(tip[frames, :2] * 1e3)[1]]
-    extended = action_id.copy()
+    extended, hidden = action_id.copy(), []
     for index in indices:
         window = np.nonzero(action_id == index)[0]
         for k, step in ((window[0], -1), (window[-1], 1)) if len(window) else ():
@@ -72,6 +76,15 @@ def carving_frames(action_id: np.ndarray, tip: np.ndarray, carving: np.ndarray,
         carves = window[under_tip[window] == index]
         if len(carves):
             extended[window[(window < carves[0]) | (window > carves[-1])]] = 0
+        else:
+            hidden.append(index)
+    for index in hidden:
+        clean, marked = np.median(carved_s[index], 0)
+        free = (extended == 0) | np.isin(extended, hidden)
+        carves = np.nonzero((under_tip == index) & free & (times >= clean) & (times <= marked))[0]
+        if len(carves):
+            extended[extended == index] = 0
+            extended[np.split(carves, np.nonzero(np.diff(carves) > 1)[0] + 1)[-1]] = index
     return extended
 
 

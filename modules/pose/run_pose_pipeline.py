@@ -301,7 +301,7 @@ def stage_smoothed(recording, canvas, tool, trajectories, actions, carved, out: 
                       action_id, marks, carved.interval_s, tool.tip)
     # The detector's windows start late (the hand hides a new mark) and end after the lift-off: moved to the
     # frames that carve the mark.
-    action_id = carving_frames(action_id, smoothed.tip_m, smoothed.contact > 0.5, marks)
+    action_id = carving_frames(action_id, smoothed.tip_m, smoothed.contact > 0.5, marks, times, carved.interval_s)
     per_frame, once = smoothed_arrays(smoothed, times, numbers, recorded, action_id)
     # One row per camera frame, dropped ones included (`frame_index` -1). Every other file of the pipeline has
     # one row per recorded frame: `frame_index` is that row, and actions.npz has each action's rows in this file.

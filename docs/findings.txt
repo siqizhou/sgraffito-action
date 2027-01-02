@@ -1207,3 +1207,20 @@ what it means. Open tasks are in todo.txt.
           Appendix, action_index in the table of trajectory_smoothed: contradicts the code ("first to the last frame in which
           the TCP carves its mark"); carving separated from the detected interval is not included.
   Done:   all corrected in main.tex (Section 1.4, the appendix table, the blue note) on the owner's word.
+
+2027-01-02  Dots: an action whose mark stays hidden until lift-off now gets its carving frames
+  Found:  synthetic dots (five, 4-10 mm, tool held as in trial 1, FoundationPose-like noise, marks uncovered 0.2 s after lift-off):
+          the smoother finds every true contact frame, but only 7-13 of 33-65 were given to the right action, as the detected
+          interval holds no carving frame and is not adjacent to one.
+  Done:   carving_frames: such an action gets the last unbroken run of carving frames between the times its mark was last seen clean
+          and first seen marked (timing.carving_times; medians over its pixels). No new constant.
+  Result: dots of 0.4 s, 1 s apart: 13/65 -> 65/65 contact frames; fastest case (0.2 s down, 0.25 s apart) 4/33 -> 30/33. About 5
+          extra frames on each side of a dot (tip 1.3 mm above the clay in the median, 90 % within 3.2 mm).
+          Trials 1 and 2: no frame changes. Trial 3: only the spurious fragments 12 and 15 (107 frames; saved files not rewritten).
+  Figure: data/agent_results/dots/dots_before_after.png. Scripts in the same folder (git-ignored).
+  Still:  dots smaller than about 8 mm are discarded (50 pixels), and dots less than about 0.5 s apart are merged.
+  Tried:  every connected mark grouped by itself (data/agent_results/dots/grouping_per_mark.patch): separates close dots and recovers
+          a line of trial 2 (103 -> 426 pixels), but trial 3 gets 27 actions instead of 17, and the tip of trial 2 moves by up to 6.7 mm.
+          What separates the two: carving frames just before the mark appears. Small marks of trial 2: 49-67; small pieces of trial 3: 0,
+          except one with 8. So "an action is a mark that the tip carved" can replace the pixel limit; to be evaluated.
+  Open:   no real recording of dots.
