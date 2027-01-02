@@ -8,7 +8,7 @@ GOAL RIGHT NOW
   smoother, no fusion), working without the ArUco cube, checked against motion capture on trial3.
 
 RUNNING
-  Background job (started 2027-01-02 ~06:30): trial3 pipeline rerun, so its action rows get the extended windows
+  Background job (restarted 2027-01-02 ~07:30, stage 6 onward): trial3 pipeline rerun, so its actions get the new windows and footprints
   (findings, "Action rows started late"); log data/agent_results/trial3/pipeline_rerun_action_frames.log; ~40 min.
   Agents 18 (check of Appendix A) and 19 (data format figure) are finished (findings, last entry).
   Current focus (owner): finish docs/idea_development/main.tex; the trial3 problems below wait.
