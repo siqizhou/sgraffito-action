@@ -24,6 +24,15 @@ RUNNING
   unrecorded camera frames, rotation jitter of about 1 degree) for their sentence "As shown in Figure ...";
   image docs/idea_development/figures/foundation_pose_reliability.png, script (git-ignored)
   data/agent_results/fp_reliability_figure/make_figure.py, run with /home/siqizhou/anaconda3/bin/python.
+  Latest result pages (2027-01-02, owner asked): pipeline rerun on trials 1 and 2 (34 s and 48 s, FoundationPose from
+  cache, GPU down); heightfield replays rendered for all three trials (software rendering works without the GPU);
+  one private page per trial = pipeline page + replay video: trial1 https://claude.ai/artifact/ACL7bay66W6gNDZFBvJpqG
+  (slug 4a77356b-03a1-46f6-8e9c-c55dbf74e743), trial2 https://claude.ai/artifact/EymLaQHarD4q6QDi8NERg8 (slug
+  7133c715-0530-4096-b3a2-b6d49b4f7135), trial3 https://claude.ai/artifact/7Q5AmKAC8eDTK8czKyMLP3 (slug
+  33cf81eb-c690-44a9-b815-0846ab4f714a; from the 05:30 outputs). Trial 3 pipeline rerun started ~06:27, log
+  data/agent_results/latest_pages/pipeline_trial3.log; when it ends: compare, rerun its replay and make_pages.py
+  trial3, update the page. Owner expected the rendering to correct the estimate: main.tex now says the replay is a
+  check and the correction is the smoother's carving/coverage factors.
   "Tool-Canvas Simulation" and "Action Segmentation" (owner's new subsubsections under TCP Pose Estimation) are
   written from modules/sim and modules/actions; backup main_before_sim_seg.tex in the scratchpad.
   "TCP Pose Estimation" is written (owner: "then describe there"): tip p estimated in the same smoother, prior from
