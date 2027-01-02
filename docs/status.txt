@@ -14,6 +14,7 @@ GPU works again after the reboot (2027-01-02 10:48). Cause of the failures: the 
 RUNNING
   Nothing. Agent 24 finished the clay animation: it is Figure 5 of main.tex (the Todo is gone). main.tex NOT committed yet
   (backup data/agent_results/scratch_backup_2027-01-02/main_before_animation.tex); the figure files are.
+  It now shows the first three lines (9.1-22.6 s), as the owner asked.
   Waiting for the owner: verification of the whole document (docs/verification_plan.txt).
   Nothing. Agent 23 finished its check of Section 1.4 (findings, last entry): all its corrections are in main.tex
   (owner: yes; backup main_before_segmentation_corrections.tex). Blue note on the thresholds added after Section 1.4 (owner asked; main_before_threshold_note.tex).

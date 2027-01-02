@@ -1252,3 +1252,10 @@ what it means. Open tasks are in todo.txt.
   Open:   playback in Adobe Acrobat not tested (no such viewer here).
   Regenerate: source third_party/env_sim.sh; PYTHONPATH=modules:data/agent_results/clay_animation; $SIM_PYTHON simulate_gpu.py 9.1 14.6, then
           render.py 9.1 14.6, then package.sh (all in data/agent_results/clay_animation/, run from the root of the repo).
+
+2027-01-02  Clay animation extended to the first three lines of trial 1 (owner: "show actually three lines")
+  Result: same figure files, now 203 frames at 15 per second, 9.1-22.6 s, real time; PDF frames 5.3 MB, GIF 8.5 MB (600 px wide, 64 colors).
+  Found:  simulated grooves against real marks: ends agree within 1.5 mm along each line; sideways 0.86, 0.59, 0.60 mm apart on average for
+          lines 1, 2, 3, at most 1.91 mm. Not an independent test (trajectory fitted to these marks). Simulation 30 s on the GPU.
+  Open:   playback in Adobe Acrobat not tested.
+  Regenerate: as in the entry above with 9.1 22.6; comparison: compare_three.py. One-line version: data/agent_results/clay_animation_one_line/.
