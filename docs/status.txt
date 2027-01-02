@@ -78,6 +78,7 @@ RUNNING
   Paragraphs of Tool Pose Estimation have bold titles, except the opening ones of 1.2 and 1.2.2 (owner asked); Figure 2 is
   anchored before the mesh paragraph. Backup main_before_titles.tex in the scratchpad.
   Factor graph paragraph: k is every camera frame at 30 Hz, dropped ones included (owner: yes). Backup main_before_30hz.tex.
+  Motion factor (i): one sentence on how dropped frames are bridged (owner: yes). Backup main_before_gap_sentence.tex.
   "Tool-Canvas Simulation" and "Action Segmentation" (owner's new subsubsections under TCP Pose Estimation) are
   written from modules/sim and modules/actions; backup main_before_sim_seg.tex in the scratchpad.
   "TCP Pose Estimation" is written (owner: "then describe there"): tip p estimated in the same smoother, prior from
