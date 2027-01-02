@@ -1279,7 +1279,7 @@ what it means. Open tasks are in todo.txt.
 
 2027-01-02  Main files that the document does not discuss; unused code; an error in the cut depth of the simulation (agent G)
   Found:  - not discussed: modules/pose/evaluate.py (marks hidden from the smoother) and modules/mocap/ (only one file named); partly: actions/timing.py,
-            align_tip. Drafts for the document: data/agent_results/verify_doc/G/report.txt.
+            align_tip. Drafts for the document: data/agent_results/verify_doc/G/drafts.txt.
           - no whole file in modules/ is unused, so nothing was removed. Unused pieces inside files are in the report.
           - checked by the main session: sim/tool_path.py:90 takes the cut depth as the median of -depth_mm, but depth_mm is positive when the groove is
             below the clay (actions/depth.py:112). Medians: 1.00, 1.38, 1.05 mm for trials 1-3. So the cut depth of the simulation is the artifact

@@ -34,6 +34,8 @@ RUNNING
   (two stretches without FoundationPose estimates, and the 25 passes run out).
   RUNNING: agents F1 (findings of A, B, C; corrected mask opening on trial 3) and F2 (findings of D, E, G; random sample of 20; missing ids).
   Then: main session checks the upheld findings and writes the ranked list and the summary for the owner.
+  Agent F2 HAS REPORTED (verify_doc/F/2/report.txt, with merged replacements): D, E, G, T upheld except the cause of D's C1; sample of 20 without error.
+  New: trial 3, smoothed tip and motion capture tip differ by 11-16 mm along the lines, cause unknown. F1 still running.
   OWNER ASLEEP since 2027-01-02 11:40; wants a SUMMARY IN THE MORNING. Table 1 is final (simulation 172.7 s, height map 1.0 s, rendering 105 s).
   main.tex not committed (no word yet); it must not be changed by me beyond what the owner asked.
   RUNNING (owner's go): docs/verification_plan.txt. Frozen document: data/agent_results/verify_doc/main_frozen.tex. Order: agent T (computation
